@@ -15,35 +15,16 @@ import {
   Plus,
   CreditCard,
   FileSpreadsheet,
-  KeyRound,
   HardDrive,
-  Copy,
-  Check,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { AppConfig, Cashier } from '../../types';
 import { SECURITY_INFO } from '../../utils/security';
 import { formatBS } from '../../utils/formatters';
-import {
-  LicenseCheckResult,
-  formatLicenseExpiration,
-  formatLicensePlan,
-} from '../../utils/license';
-import { LicenseActivationScreen } from '../license/LicenseActivationScreen';
 import { CashierManagerSection } from './CashierManagerSection';
 import { PWAInstallButton } from '../common/PWAInstallButton';
 
-interface MobileSettingsViewProps {
-  onOpenLegal: () => void;
-  licenseState?: LicenseCheckResult | null;
-  onLicenseUpdated?: (updated: LicenseCheckResult) => void;
-}
-
-export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
-  onOpenLegal,
-  licenseState,
-  onLicenseUpdated,
-}) => {
+export const MobileSettingsView: React.FC<{ onOpenLegal: () => void }> = ({ onOpenLegal }) => {
   const {
     config,
     updateConfig,
@@ -54,9 +35,6 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
     handleExportInventoryExcel,
     handleDownloadInventoryTemplate,
   } = useApp();
-
-  const [isRenewalModalOpen, setIsRenewalModalOpen] = useState(false);
-  const [copiedDeviceId, setCopiedDeviceId] = useState(false);
 
   const logoInputRef = useRef<HTMLInputElement>(null);
   const backupInputRef = useRef<HTMLInputElement>(null);
@@ -110,126 +88,42 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
       {/* PWA Install & App Icon Card */}
       <PWAInstallButton variant="card" />
 
-      {/* License & IndexedDB Status Card */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {licenseState && (
-          <div className="bg-white border border-slate-300 rounded-2xl p-3.5 sm:p-4 shadow-xs flex flex-col justify-between gap-3">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 font-bold text-xs text-[#1e5aa0] uppercase tracking-wider">
-                  <KeyRound className="w-4 h-4 text-[#02998a]" />
-                  <span>Licencia del Sistema</span>
-                </div>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  {licenseState.payload?.exp === 0
-                    ? 'Permanente'
-                    : `${formatLicensePlan(licenseState.payload?.plan)}`}
-                </span>
-              </div>
-
-              <div className="text-xs text-slate-600 space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-500">Vigencia:</span>
-                  <span className="font-bold text-slate-900">
-                    {formatLicenseExpiration(licenseState.payload?.exp)}
-                    {typeof licenseState.daysRemaining === 'number' &&
-                      ` (${licenseState.daysRemaining} d)`}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5">
-                  <code className="font-mono font-bold text-[11px] text-[#1e5aa0] truncate">
-                    {licenseState.installationId}
-                  </code>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(licenseState.installationId);
-                        setCopiedDeviceId(true);
-                        setTimeout(() => setCopiedDeviceId(false), 1800);
-                      } catch {
-                        // Ignore clipboard errors
-                      }
-                    }}
-                    className="text-[10px] font-bold text-slate-600 hover:text-[#1e5aa0] flex items-center gap-1 shrink-0 cursor-pointer"
-                  >
-                    {copiedDeviceId ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                        <span className="text-emerald-700">Copiado</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>Copiar ID</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setIsRenewalModalOpen(true)}
-              className="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
-            >
-              <KeyRound className="w-3.5 h-3.5 text-[#1e5aa0]" />
-              <span>Renovar o Cambiar Clave</span>
-            </button>
+      {/* IndexedDB Local Database Status Card */}
+      <div className="bg-white border border-slate-300 rounded-2xl p-3.5 sm:p-4 shadow-xs flex flex-col justify-between gap-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-bold text-xs text-[#1e5aa0] uppercase tracking-wider">
+            <HardDrive className="w-4 h-4 text-emerald-600" />
+            <span>Base de Datos Local</span>
           </div>
-        )}
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-50 text-[#1e5aa0] border border-blue-200">
+            {storageDiagnostics.engine}
+          </span>
+        </div>
 
-        <div className="bg-white border border-slate-300 rounded-2xl p-3.5 sm:p-4 shadow-xs flex flex-col justify-between gap-3">
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 font-bold text-xs text-[#1e5aa0] uppercase tracking-wider">
-                <HardDrive className="w-4 h-4 text-emerald-600" />
-                <span>Base de Datos Local</span>
-              </div>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-50 text-[#1e5aa0] border border-blue-200">
-                {storageDiagnostics.engine}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-6 text-xs text-slate-600">
+          <div className="flex items-center gap-1.5">
+            <span className="text-slate-500">Protección persistente:</span>
+            <span className={`font-bold ${storageDiagnostics.persisted ? 'text-emerald-700' : 'text-slate-700'}`}>
+              {storageDiagnostics.persisted ? 'Activada' : 'Estándar del navegador'}
+            </span>
+          </div>
+          {typeof storageDiagnostics.usageBytes === 'number' && (
+            <div className="flex items-center gap-1.5">
+              <span className="text-slate-500">Espacio utilizado:</span>
+              <span className="font-mono font-bold text-slate-900">
+                {(storageDiagnostics.usageBytes / (1024 * 1024)).toFixed(2)} MB
+                {typeof storageDiagnostics.quotaBytes === 'number' && storageDiagnostics.quotaBytes > 0
+                  ? ` / ${(storageDiagnostics.quotaBytes / (1024 * 1024)).toFixed(0)} MB`
+                  : ''}
               </span>
             </div>
-
-            <div className="text-xs text-slate-600 space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500">Protección persistente:</span>
-                <span className={`font-bold ${storageDiagnostics.persisted ? 'text-emerald-700' : 'text-slate-700'}`}>
-                  {storageDiagnostics.persisted ? 'Activada' : 'Estándar del navegador'}
-                </span>
-              </div>
-              {typeof storageDiagnostics.usageBytes === 'number' && (
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Espacio utilizado:</span>
-                  <span className="font-mono font-bold text-slate-900">
-                    {(storageDiagnostics.usageBytes / (1024 * 1024)).toFixed(2)} MB
-                    {typeof storageDiagnostics.quotaBytes === 'number' && storageDiagnostics.quotaBytes > 0
-                      ? ` / ${(storageDiagnostics.quotaBytes / (1024 * 1024)).toFixed(0)} MB`
-                      : ''}
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <p className="text-[11px] text-slate-500 leading-snug">
-            Los datos se guardan localmente de forma asíncrona para operar 100% sin internet con alta capacidad.
-          </p>
+          )}
         </div>
-      </div>
 
-      {isRenewalModalOpen && licenseState && onLicenseUpdated && (
-        <LicenseActivationScreen
-          licenseState={licenseState}
-          isRenewalModal
-          onClose={() => setIsRenewalModalOpen(false)}
-          onActivated={(updated) => {
-            onLicenseUpdated(updated);
-            setIsRenewalModalOpen(false);
-          }}
-        />
-      )}
+        <p className="text-[11px] text-slate-500 leading-snug">
+          Los datos se guardan localmente de forma asíncrona para operar 100% sin internet con alta capacidad.
+        </p>
+      </div>
 
       {saveSuccessNotice && (
         <div className="p-3 bg-emerald-600 text-white rounded-xl shadow-md text-xs font-bold flex items-center gap-2 animate-in fade-in">

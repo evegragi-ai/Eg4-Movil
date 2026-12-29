@@ -15,8 +15,6 @@ import { MobileUserManualView } from './components/manual/MobileUserManualView';
 import { MobilePrintDocumentModal } from './components/print/MobilePrintDocumentModal';
 import { MobileLegalModal } from './components/layout/MobileLegalModal';
 import { OfflineIndicator } from './components/common/OfflineIndicator';
-import { LicenseActivationScreen } from './components/license/LicenseActivationScreen';
-import { LicenseCheckResult, checkStoredLicense } from './utils/license';
 import { initSecurityGuard } from './utils/security';
 import { CashShift } from './types';
 
@@ -39,33 +37,6 @@ const MainMobileApp: React.FC = () => {
 
   const [isLegalModalOpen, setIsLegalModalOpen] = useState(false);
   const [printShiftModal, setPrintShiftModal] = useState<CashShift | null>(null);
-  const [licenseState, setLicenseState] = useState<LicenseCheckResult | null>(null);
-  const [isLicenseChecking, setIsLicenseChecking] = useState(true);
-
-  useEffect(() => {
-    let active = true;
-    const verify = async () => {
-      try {
-        const result = await checkStoredLicense();
-        if (active) setLicenseState(result);
-      } catch {
-        if (active) {
-          setLicenseState({
-            valid: false,
-            status: 'missing',
-            installationId: 'EG4M-ERROR',
-            message: 'No se pudo verificar el estado de la licencia.',
-          });
-        }
-      } finally {
-        if (active) setIsLicenseChecking(false);
-      }
-    };
-    void verify();
-    return () => {
-      active = false;
-    };
-  }, []);
 
   // Keyboard shortcut listener
   useEffect(() => {
@@ -133,13 +104,7 @@ const MainMobileApp: React.FC = () => {
       case 'executive_reports':
         return <MobileExecutiveReportsView />;
       case 'settings':
-        return (
-          <MobileSettingsView
-            onOpenLegal={() => setIsLegalModalOpen(true)}
-            licenseState={licenseState}
-            onLicenseUpdated={(updated) => setLicenseState(updated)}
-          />
-        );
+        return <MobileSettingsView onOpenLegal={() => setIsLegalModalOpen(true)} />;
       case 'manual':
         return <MobileUserManualView />;
       default:
@@ -147,11 +112,11 @@ const MainMobileApp: React.FC = () => {
     }
   };
 
-  if (!isStorageReady || isLicenseChecking || !licenseState) {
+  if (!isStorageReady) {
     return (
       <div className="min-h-[100dvh] w-full bg-gradient-to-br from-[#0e3566] via-[#1e5aa0] to-[#02857b] flex flex-col items-center justify-center p-6 text-white gap-4">
         <img
-          src="/pwa-192x192.png"
+          src={`${import.meta.env.BASE_URL}pwa-192x192.png`}
           alt="EG4 Lite Movil"
           referrerPolicy="no-referrer"
           className="w-16 h-16 rounded-2xl shadow-xl border-2 border-white/30"
@@ -163,15 +128,6 @@ const MainMobileApp: React.FC = () => {
           </p>
         </div>
       </div>
-    );
-  }
-
-  if (!licenseState.valid) {
-    return (
-      <LicenseActivationScreen
-        licenseState={licenseState}
-        onActivated={(updated) => setLicenseState(updated)}
-      />
     );
   }
 
