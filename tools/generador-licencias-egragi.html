@@ -1,0 +1,847 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Generador Privado de Licencias — Egragi (Multi-App)</title>
+  <style>
+    :root {
+      --blue: #1e5aa0;
+      --blue-dark: #154378;
+      --teal: #02998a;
+      --teal-dark: #027c70;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #64748b;
+      --danger: #be123c;
+      --danger-bg: #fff1f2;
+      --ok: #047857;
+      --ok-bg: #ecfdf5;
+      --warn: #b45309;
+      --warn-bg: #fffbeb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      min-height: 100vh;
+    }
+    header {
+      background: linear-gradient(135deg, #0e3566, var(--blue), var(--teal));
+      color: #fff;
+      padding: 18px 20px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.16);
+    }
+    .wrap { max-width: 960px; margin: 0 auto; }
+    .brand { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .brand h1 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+    .brand p { margin: 2px 0 0; font-size: 12px; color: #dbeafe; }
+    .private-badge {
+      background: rgba(251, 191, 36, 0.2);
+      border: 1px solid rgba(251, 191, 36, 0.7);
+      color: #fef3c7;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 5px 10px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .warning-bar {
+      background: var(--warn-bg);
+      border-bottom: 1px solid #fcd34d;
+      color: var(--warn);
+      font-size: 12px;
+      padding: 9px 20px;
+      text-align: center;
+      font-weight: 600;
+    }
+    main { padding: 18px 16px 48px; }
+    .tabs {
+      display: flex;
+      gap: 6px;
+      background: #e2e8f0;
+      padding: 5px;
+      border-radius: 14px;
+      margin-bottom: 16px;
+      overflow-x: auto;
+    }
+    .tab-btn {
+      flex: 1;
+      min-width: 120px;
+      border: 0;
+      background: transparent;
+      color: #475569;
+      font-weight: 700;
+      font-size: 13px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: 0.15s;
+    }
+    .tab-btn.active {
+      background: #fff;
+      color: var(--blue);
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+    }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px;
+      margin-bottom: 14px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--blue);
+    }
+    .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+    label {
+      display: block;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    input, select, textarea {
+      width: 100%;
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 14px;
+      font-family: inherit;
+      background: #f8fafc;
+      color: var(--text);
+      outline: none;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--teal);
+      background: #fff;
+    }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .btn {
+      border: 0;
+      border-radius: 12px;
+      padding: 10px 16px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: 0.15s;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--teal); color: #fff; }
+    .btn-primary:hover { background: var(--teal-dark); }
+    .btn-blue { background: var(--blue); color: #fff; }
+    .btn-blue:hover { background: var(--blue-dark); }
+    .btn-wa { background: #16a34a; color: #fff; }
+    .btn-wa:hover { background: #15803d; }
+    .btn-soft { background: #e2e8f0; color: #1e293b; }
+    .btn-soft:hover { background: #cbd5e1; }
+    .btn-danger { background: var(--danger-bg); color: var(--danger); border: 1px solid #fecdd3; }
+    .output-box {
+      background: #0f172a;
+      color: #a7f3d0;
+      border-radius: 14px;
+      padding: 14px;
+      font-size: 12px;
+      word-break: break-all;
+      border: 1px solid #334155;
+      margin-top: 10px;
+    }
+    .msg {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .msg.ok { background: var(--ok-bg); color: var(--ok); border: 1px solid #a7f3d0; }
+    .msg.err { background: var(--danger-bg); color: var(--danger); border: 1px solid #fecdd3; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { padding: 9px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: middle; }
+    th { font-size: 11px; text-transform: uppercase; color: var(--muted); letter-spacing: 0.04em; background: #f8fafc; }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #dbeafe;
+      color: var(--blue);
+    }
+    .pill.perm { background: #d1fae5; color: #065f46; }
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 12px;
+      padding: 12px;
+      overflow-x: auto;
+      font-size: 11.5px;
+      line-height: 1.5;
+    }
+    .muted { color: var(--muted); font-size: 12px; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap brand">
+      <div>
+        <h1>Generador Privado de Licencias — Egragi</h1>
+        <p>Multi-aplicación • Firma digital ECDSA P-256 • 100% sin internet</p>
+      </div>
+      <span class="private-badge">Uso Exclusivo Propietario</span>
+    </div>
+  </header>
+  <div class="warning-bar">
+    GUARDA ESTE ARCHIVO SOLO EN TU EQUIPO PRIVADO. No lo subas a hosting público ni lo compartas con clientes.
+  </div>
+
+  <main class="wrap">
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="generate">1. Generar Clave</button>
+      <button class="tab-btn" data-tab="verify">2. Verificar Clave</button>
+      <button class="tab-btn" data-tab="apps">3. Mis Aplicaciones</button>
+      <button class="tab-btn" data-tab="history">4. Historial</button>
+      <button class="tab-btn" data-tab="keys">5. Claves e Integración</button>
+    </div>
+
+    <!-- TAB 1: GENERAR -->
+    <section id="tab-generate" class="panel active">
+      <div class="card">
+        <h2>Emitir nueva licencia</h2>
+        <div class="grid">
+          <div>
+            <label for="gen-app">Aplicación</label>
+            <select id="gen-app"></select>
+          </div>
+          <div>
+            <label for="gen-device-id">ID de instalación del cliente *</label>
+            <input id="gen-device-id" class="mono" placeholder="EG4M-XXXX-XXXX-XXXX" autocomplete="off" />
+          </div>
+          <div>
+            <label for="gen-plan">Vigencia de la licencia</label>
+            <select id="gen-plan">
+              <option value="perpetual">Permanente (sin vencimiento)</option>
+              <option value="annual">1 Año (365 días)</option>
+              <option value="semiannual">6 Meses (180 días)</option>
+              <option value="quarterly">3 Meses (90 días)</option>
+              <option value="monthly">1 Mes (30 días)</option>
+              <option value="custom">Fecha personalizada</option>
+            </select>
+          </div>
+          <div id="custom-date-wrap" class="hidden">
+            <label for="gen-custom-date">Vence el día</label>
+            <input id="gen-custom-date" type="date" />
+          </div>
+        </div>
+        <div style="margin-top: 12px;">
+          <label for="gen-note">Nota interna opcional (solo para tu historial, NO va dentro de la clave)</label>
+          <input id="gen-note" placeholder="Ej: Cliente teléfono principal - Pago Móvil ref 1234" />
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" id="btn-generate">Generar Código de Licencia</button>
+          <button type="button" class="btn btn-soft" id="btn-clear-gen">Limpiar</button>
+        </div>
+
+        <div id="gen-error" class="msg err hidden"></div>
+
+        <div id="gen-result-wrap" class="hidden" style="margin-top: 16px;">
+          <label>Código de licencia generado (listo para enviar)</label>
+          <div id="gen-output" class="output-box mono"></div>
+          <p id="gen-summary" class="muted" style="margin: 8px 0 0;"></p>
+          <div class="btn-row">
+            <button type="button" class="btn btn-blue" id="btn-copy-key">Copiar Clave</button>
+            <button type="button" class="btn btn-wa" id="btn-wa-key">Enviar por WhatsApp</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: VERIFICAR -->
+    <section id="tab-verify" class="panel">
+      <div class="card">
+        <h2>Comprobar una clave emitida</h2>
+        <div class="grid">
+          <div>
+            <label for="ver-app">Aplicación esperada</label>
+            <select id="ver-app"></select>
+          </div>
+          <div>
+            <label for="ver-device-id">ID de instalación esperado</label>
+            <input id="ver-device-id" class="mono" placeholder="EG4M-XXXX-XXXX-XXXX" />
+          </div>
+        </div>
+        <div style="margin-top: 12px;">
+          <label for="ver-token">Código de licencia</label>
+          <textarea id="ver-token" rows="4" class="mono" placeholder="EGRAGI1...."></textarea>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-blue" id="btn-verify">Verificar Autenticidad</button>
+        </div>
+        <div id="ver-result" class="msg hidden"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: APPS -->
+    <section id="tab-apps" class="panel">
+      <div class="card">
+        <h2>Catálogo de aplicaciones (Multi-App)</h2>
+        <p class="muted" style="margin-top: -6px;">
+          Agrega cualquier nueva aplicación PWA, APK o de escritorio que crees. Todas pueden compartir este mismo generador y tu misma clave privada sin que sus licencias se crucen.
+        </p>
+        <div class="grid">
+          <div>
+            <label for="app-new-name">Nombre visible</label>
+            <input id="app-new-name" placeholder="Ej: EG4 Restaurante" />
+          </div>
+          <div>
+            <label for="app-new-id">Código App ID (minúsculas y guiones)</label>
+            <input id="app-new-id" class="mono" placeholder="Ej: eg4-restaurante" />
+          </div>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" id="btn-add-app">+ Agregar Aplicación</button>
+        </div>
+        <div id="app-msg" class="msg hidden"></div>
+        <div class="table-wrap" style="margin-top: 14px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Nombre</th>
+                <th>App ID</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody id="apps-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: HISTORIAL -->
+    <section id="tab-history" class="panel">
+      <div class="card">
+        <h2>Historial local de licencias emitidas</h2>
+        <div class="btn-row" style="margin-top: 0; margin-bottom: 12px;">
+          <button type="button" class="btn btn-soft" id="btn-export-history">Exportar Historial (.json)</button>
+          <button type="button" class="btn btn-danger" id="btn-clear-history">Vaciar Historial</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>App</th>
+                <th>ID Equipo</th>
+                <th>Vigencia</th>
+                <th>Nota</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="history-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: CLAVES E INTEGRACIÓN -->
+    <section id="tab-keys" class="panel">
+      <div class="card">
+        <h2>Clave Pública (segura para incluir en tus futuras apps)</h2>
+        <p class="muted" style="margin-top: -6px;">
+          Copia esta clave pública dentro de cualquier nueva aplicación PWA para que acepte las licencias creadas con este generador. <strong>Nunca copies la clave privada en ninguna app.</strong>
+        </p>
+        <pre id="pub-key-display"></pre>
+        <div class="btn-row">
+          <button type="button" class="btn btn-blue" id="btn-copy-pub">Copiar Clave Pública</button>
+          <button type="button" class="btn btn-soft" id="btn-export-keypair">Respaldar Par de Claves (.json)</button>
+          <button type="button" class="btn btn-soft" id="btn-import-keypair">Cargar Respaldo de Claves</button>
+          <input type="file" id="file-import-keypair" accept=".json" class="hidden" />
+        </div>
+        <div id="keys-msg" class="msg hidden"></div>
+      </div>
+
+      <div class="card">
+        <h2>Snippet base para integrar en otra PWA</h2>
+        <pre id="snippet-display"></pre>
+      </div>
+
+      <div class="card">
+        <h2>Zona avanzada: generar nuevo par de claves</h2>
+        <p class="muted" style="margin-top: -6px;">
+          Solo úsalo si alguna vez sospechas que tu clave privada se filtró. Si cambias las claves, tendrás que actualizar la clave pública en tus apps.
+        </p>
+        <button type="button" class="btn btn-danger" id="btn-regen-keys">Generar Nuevo Par ECDSA P-256</button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const LICENSE_PREFIX = 'EGRAGI1';
+    const STORAGE_APPS = 'egragi_licgen_apps_v1';
+    const STORAGE_HISTORY = 'egragi_licgen_history_v1';
+    const STORAGE_KEYPAIR = 'egragi_licgen_keypair_v1';
+
+    const DEFAULT_KEYPAIR = {
+      publicJwk: {"key_ops":["verify"],"ext":true,"kty":"EC","x":"pfTFtqGkPghjumUQKdCMJ44fOq-J7vLIKT86xnLxahw","y":"W9xd6Z2tgrnb0f-QDtczg8Admx9BZhcN3q-1VSn1iGQ","crv":"P-256"},
+      privateJwk: {"key_ops":["sign"],"ext":true,"kty":"EC","x":"pfTFtqGkPghjumUQKdCMJ44fOq-J7vLIKT86xnLxahw","y":"W9xd6Z2tgrnb0f-QDtczg8Admx9BZhcN3q-1VSn1iGQ","crv":"P-256","d":"mt_KsX3wMZ-NwF6-JTboSY2O3kv7LDIsX2fEGJcKG1I"},
+    };
+
+    const DEFAULT_APPS = [
+      { id: 'eg4-lite-movil', name: 'EG4 Lite Movil' },
+    ];
+
+    function getKeypair() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEYPAIR);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && parsed.publicJwk && parsed.privateJwk) return parsed;
+        }
+      } catch {}
+      return DEFAULT_KEYPAIR;
+    }
+
+    function getApps() {
+      try {
+        const saved = localStorage.getItem(STORAGE_APPS);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch {}
+      return [...DEFAULT_APPS];
+    }
+
+    function saveApps(apps) {
+      localStorage.setItem(STORAGE_APPS, JSON.stringify(apps));
+    }
+
+    function getHistory() {
+      try {
+        const saved = localStorage.getItem(STORAGE_HISTORY);
+        if (saved) return JSON.parse(saved) || [];
+      } catch {}
+      return [];
+    }
+
+    function saveHistory(list) {
+      localStorage.setItem(STORAGE_HISTORY, JSON.stringify(list));
+    }
+
+    function normalizeId(id) {
+      return String(id || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    }
+
+    function bytesToBase64Url(bytes) {
+      let binary = '';
+      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+      return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function base64UrlToBytes(b64url) {
+      const normalized = b64url.replace(/-/g, '+').replace(/_/g, '/');
+      const pad = '='.repeat((4 - (normalized.length % 4)) % 4);
+      const bin = atob(normalized + pad);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes;
+    }
+
+    function showMsg(el, text, isOk) {
+      el.textContent = text;
+      el.className = 'msg ' + (isOk ? 'ok' : 'err');
+      el.classList.remove('hidden');
+    }
+
+    function formatDate(unixSec) {
+      if (!unixSec || unixSec === 0) return 'Sin vencimiento';
+      return new Date(unixSec * 1000).toLocaleDateString('es-VE', {
+        day: '2-digit', month: '2-digit', year: 'numeric'
+      });
+    }
+
+    const PLAN_LABELS = {
+      perpetual: 'Permanente',
+      monthly: 'Mensual (30d)',
+      quarterly: 'Trimestral (90d)',
+      semiannual: 'Semestral (180d)',
+      annual: 'Anual (365d)',
+      custom: 'Personalizada',
+    };
+
+    // Tabs
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+      });
+    });
+
+    function renderApps() {
+      const apps = getApps();
+      const genSel = document.getElementById('gen-app');
+      const verSel = document.getElementById('ver-app');
+      const prevGen = genSel.value;
+      const prevVer = verSel.value;
+
+      genSel.innerHTML = apps.map(a => `<option value="${a.id}">${a.name} (${a.id})</option>`).join('');
+      verSel.innerHTML = apps.map(a => `<option value="${a.id}">${a.name} (${a.id})</option>`).join('');
+
+      if (apps.some(a => a.id === prevGen)) genSel.value = prevGen;
+      if (apps.some(a => a.id === prevVer)) verSel.value = prevVer;
+
+      const tbody = document.getElementById('apps-tbody');
+      tbody.innerHTML = apps.map(a => `
+        <tr>
+          <td><strong>${a.name}</strong></td>
+          <td class="mono">${a.id}</td>
+          <td>
+            ${a.id === 'eg4-lite-movil'
+              ? '<span class="muted">Principal</span>'
+              : `<button type="button" class="btn btn-danger" style="padding:5px 10px;font-size:11px;" data-del-app="${a.id}">Quitar</button>`}
+          </td>
+        </tr>
+      `).join('');
+
+      tbody.querySelectorAll('[data-del-app]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const next = getApps().filter(x => x.id !== btn.dataset.delApp);
+          saveApps(next);
+          renderApps();
+        });
+      });
+    }
+
+    function renderHistory() {
+      const list = getHistory();
+      const tbody = document.getElementById('history-tbody');
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="muted" style="text-align:center;padding:18px;">Aún no has generado licencias desde este equipo.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.map((item, idx) => `
+        <tr>
+          <td>${new Date(item.createdAt).toLocaleDateString('es-VE')}</td>
+          <td><span class="pill">${item.app}</span></td>
+          <td class="mono" style="font-size:11.5px;"><strong>${item.deviceId}</strong></td>
+          <td><span class="pill ${item.exp === 0 ? 'perm' : ''}">${formatDate(item.exp)}</span></td>
+          <td class="muted">${item.note || '—'}</td>
+          <td style="white-space:nowrap;">
+            <button type="button" class="btn btn-soft" style="padding:5px 9px;font-size:11px;" data-copy-hist="${idx}">Copiar</button>
+            <button type="button" class="btn btn-blue" style="padding:5px 9px;font-size:11px;" data-renew-hist="${idx}">Renovar</button>
+          </td>
+        </tr>
+      `).join('');
+
+      tbody.querySelectorAll('[data-copy-hist]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const rec = list[Number(btn.dataset.copyHist)];
+          await navigator.clipboard.writeText(rec.token);
+          btn.textContent = '¡Copiada!';
+          setTimeout(() => btn.textContent = 'Copiar', 1500);
+        });
+      });
+
+      tbody.querySelectorAll('[data-renew-hist]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const rec = list[Number(btn.dataset.renewHist)];
+          document.getElementById('gen-app').value = rec.app;
+          document.getElementById('gen-device-id').value = rec.deviceId;
+          document.getElementById('gen-note').value = rec.note || '';
+          document.querySelector('[data-tab="generate"]').click();
+        });
+      });
+    }
+
+    function renderKeys() {
+      const kp = getKeypair();
+      document.getElementById('pub-key-display').textContent = JSON.stringify(kp.publicJwk, null, 2);
+      document.getElementById('snippet-display').textContent =
+`// Cambia APP_LICENSE_ID por el código de tu nueva aplicación
+export const APP_LICENSE_ID = 'mi-nueva-app';
+export const LICENSE_PUBLIC_KEY_JWK = ${JSON.stringify(kp.publicJwk, null, 2)};
+// Formato de licencia: EGRAGI1.<base64url(payload)>.<base64url(ecdsa_p256_sha256_sig)>`;
+    }
+
+    // Custom date toggle
+    document.getElementById('gen-plan').addEventListener('change', (e) => {
+      document.getElementById('custom-date-wrap').classList.toggle('hidden', e.target.value !== 'custom');
+    });
+
+    // Generate key
+    let lastGeneratedToken = '';
+    let lastGeneratedMeta = null;
+
+    document.getElementById('btn-generate').addEventListener('click', async () => {
+      const errEl = document.getElementById('gen-error');
+      const wrapEl = document.getElementById('gen-result-wrap');
+      errEl.classList.add('hidden');
+      wrapEl.classList.add('hidden');
+
+      const appId = document.getElementById('gen-app').value;
+      const rawDeviceId = document.getElementById('gen-device-id').value.trim().toUpperCase();
+      const plan = document.getElementById('gen-plan').value;
+      const note = document.getElementById('gen-note').value.trim();
+
+      if (normalizeId(rawDeviceId).length < 8) {
+        showMsg(errEl, 'Introduce un ID de instalación válido (mínimo 8 caracteres).', false);
+        return;
+      }
+
+      const nowSec = Math.floor(Date.now() / 1000);
+      let expSec = 0;
+
+      if (plan === 'monthly') expSec = nowSec + 30 * 86400;
+      else if (plan === 'quarterly') expSec = nowSec + 90 * 86400;
+      else if (plan === 'semiannual') expSec = nowSec + 180 * 86400;
+      else if (plan === 'annual') expSec = nowSec + 365 * 86400;
+      else if (plan === 'custom') {
+        const dVal = document.getElementById('gen-custom-date').value;
+        if (!dVal) {
+          showMsg(errEl, 'Selecciona la fecha de vencimiento personalizada.', false);
+          return;
+        }
+        expSec = Math.floor(new Date(dVal + 'T23:59:59').getTime() / 1000);
+        if (expSec <= nowSec) {
+          showMsg(errEl, 'La fecha de vencimiento debe ser futura.', false);
+          return;
+        }
+      }
+
+      try {
+        const kp = getKeypair();
+        const privateKey = await crypto.subtle.importKey(
+          'jwk',
+          kp.privateJwk,
+          { name: 'ECDSA', namedCurve: 'P-256' },
+          false,
+          ['sign']
+        );
+
+        const payload = {
+          v: 1,
+          app: appId,
+          id: rawDeviceId,
+          plan,
+          iat: nowSec,
+          exp: expSec,
+        };
+
+        const payloadBytes = new TextEncoder().encode(JSON.stringify(payload));
+        const payloadB64 = bytesToBase64Url(payloadBytes);
+        const signedText = `${LICENSE_PREFIX}.${payloadB64}`;
+        const sigBuf = await crypto.subtle.sign(
+          { name: 'ECDSA', hash: 'SHA-256' },
+          privateKey,
+          new TextEncoder().encode(signedText)
+        );
+        const sigB64 = bytesToBase64Url(new Uint8Array(sigBuf));
+        const token = `${LICENSE_PREFIX}.${payloadB64}.${sigB64}`;
+
+        lastGeneratedToken = token;
+        lastGeneratedMeta = { app: appId, deviceId: rawDeviceId, plan, exp: expSec, note };
+
+        document.getElementById('gen-output').textContent = token;
+        document.getElementById('gen-summary').textContent =
+          `App: ${appId} • ID: ${rawDeviceId} • Plan: ${PLAN_LABELS[plan]} • Vigencia: ${formatDate(expSec)}`;
+        wrapEl.classList.remove('hidden');
+
+        const history = getHistory();
+        history.unshift({
+          createdAt: new Date().toISOString(),
+          app: appId,
+          deviceId: rawDeviceId,
+          plan,
+          exp: expSec,
+          note,
+          token,
+        });
+        saveHistory(history.slice(0, 500));
+        renderHistory();
+      } catch (e) {
+        showMsg(errEl, 'Error firmando la licencia: ' + e.message, false);
+      }
+    });
+
+    document.getElementById('btn-clear-gen').addEventListener('click', () => {
+      document.getElementById('gen-device-id').value = '';
+      document.getElementById('gen-note').value = '';
+      document.getElementById('gen-error').classList.add('hidden');
+      document.getElementById('gen-result-wrap').classList.add('hidden');
+    });
+
+    document.getElementById('btn-copy-key').addEventListener('click', async () => {
+      if (!lastGeneratedToken) return;
+      await navigator.clipboard.writeText(lastGeneratedToken);
+      const btn = document.getElementById('btn-copy-key');
+      btn.textContent = '¡Clave Copiada!';
+      setTimeout(() => btn.textContent = 'Copiar Clave', 1800);
+    });
+
+    document.getElementById('btn-wa-key').addEventListener('click', () => {
+      if (!lastGeneratedToken || !lastGeneratedMeta) return;
+      const appObj = getApps().find(a => a.id === lastGeneratedMeta.app);
+      const appName = appObj ? appObj.name : lastGeneratedMeta.app;
+      const text =
+        `Tu código de activación para *${appName}*\n` +
+        `ID de equipo: ${lastGeneratedMeta.deviceId}\n` +
+        `Vigencia: ${formatDate(lastGeneratedMeta.exp)}\n\n` +
+        `${lastGeneratedToken}\n\n` +
+        `Copia y pega este código completo en la pantalla de activación de la aplicación.`;
+      window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, '_blank');
+    });
+
+    // Verify
+    document.getElementById('btn-verify').addEventListener('click', async () => {
+      const out = document.getElementById('ver-result');
+      const expectedApp = document.getElementById('ver-app').value;
+      const expectedId = document.getElementById('ver-device-id').value.trim();
+      const token = document.getElementById('ver-token').value.replace(/\s+/g, '');
+
+      const parts = token.split('.');
+      if (parts.length !== 3 || parts[0] !== LICENSE_PREFIX) {
+        return showMsg(out, 'Formato inválido.', false);
+      }
+
+      try {
+        const kp = getKeypair();
+        const pubKey = await crypto.subtle.importKey(
+          'jwk',
+          kp.publicJwk,
+          { name: 'ECDSA', namedCurve: 'P-256' },
+          false,
+          ['verify']
+        );
+        const signed = new TextEncoder().encode(`${LICENSE_PREFIX}.${parts[1]}`);
+        const sig = base64UrlToBytes(parts[2]);
+        const validSig = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pubKey, sig, signed);
+        if (!validSig) return showMsg(out, 'Firma digital INVÁLIDA o modificada.', false);
+
+        const payload = JSON.parse(new TextDecoder().decode(base64UrlToBytes(parts[1])));
+        if (payload.app !== expectedApp) {
+          return showMsg(out, `Firma válida, pero pertenece a otra app (${payload.app}).`, false);
+        }
+        if (expectedId && normalizeId(payload.id) !== normalizeId(expectedId)) {
+          return showMsg(out, `Firma válida, pero pertenece a otro ID (${payload.id}).`, false);
+        }
+        const nowSec = Math.floor(Date.now() / 1000);
+        if (payload.exp > 0 && nowSec > payload.exp) {
+          return showMsg(out, `Licencia auténtica pero VENCIDA el ${formatDate(payload.exp)}.`, false);
+        }
+        showMsg(out, `✓ LICENCIA VÁLIDA • App: ${payload.app} • ID: ${payload.id} • Vigencia: ${formatDate(payload.exp)}`, true);
+      } catch (e) {
+        showMsg(out, 'Error verificando: ' + e.message, false);
+      }
+    });
+
+    // Add App
+    document.getElementById('btn-add-app').addEventListener('click', () => {
+      const name = document.getElementById('app-new-name').value.trim();
+      const id = document.getElementById('app-new-id').value.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+      const msg = document.getElementById('app-msg');
+      if (!name || !id) return showMsg(msg, 'Ingresa nombre y código App ID.', false);
+      const apps = getApps();
+      if (apps.some(a => a.id === id)) return showMsg(msg, 'Ese App ID ya existe.', false);
+      apps.push({ id, name });
+      saveApps(apps);
+      document.getElementById('app-new-name').value = '';
+      document.getElementById('app-new-id').value = '';
+      renderApps();
+      showMsg(msg, `Aplicación "${name}" (${id}) agregada.`, true);
+    });
+
+    // History export / clear
+    document.getElementById('btn-export-history').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(getHistory(), null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `historial_licencias_egragi_${new Date().toISOString().slice(0,10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById('btn-clear-history').addEventListener('click', () => {
+      if (confirm('¿Seguro que deseas vaciar el historial local de este generador?')) {
+        saveHistory([]);
+        renderHistory();
+      }
+    });
+
+    // Keys management
+    document.getElementById('btn-copy-pub').addEventListener('click', async () => {
+      const kp = getKeypair();
+      await navigator.clipboard.writeText(JSON.stringify(kp.publicJwk, null, 2));
+      showMsg(document.getElementById('keys-msg'), 'Clave pública copiada al portapapeles.', true);
+    });
+
+    document.getElementById('btn-export-keypair').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(getKeypair(), null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'respaldo_PRIVADO_claves_egragi.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById('btn-import-keypair').addEventListener('click', () => {
+      document.getElementById('file-import-keypair').click();
+    });
+
+    document.getElementById('file-import-keypair').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        if (!parsed.publicJwk || !parsed.privateJwk) throw new Error('Archivo inválido');
+        localStorage.setItem(STORAGE_KEYPAIR, JSON.stringify(parsed));
+        renderKeys();
+        showMsg(document.getElementById('keys-msg'), 'Par de claves importado correctamente.', true);
+      } catch (err) {
+        showMsg(document.getElementById('keys-msg'), 'No se pudo cargar: ' + err.message, false);
+      }
+      e.target.value = '';
+    });
+
+    document.getElementById('btn-regen-keys').addEventListener('click', async () => {
+      if (!confirm('¿Generar un nuevo par de claves? Tendrás que reemplazar la clave pública en todas tus apps.')) return;
+      const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+      const publicJwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
+      const privateJwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
+      localStorage.setItem(STORAGE_KEYPAIR, JSON.stringify({ publicJwk, privateJwk }));
+      renderKeys();
+      showMsg(document.getElementById('keys-msg'), 'Nuevo par generado y guardado. Recuerda respaldarlo y actualizar la clave pública en tus apps.', true);
+    });
+
+    // Init
+    renderApps();
+    renderHistory();
+    renderKeys();
+  </script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "name": "EG4 Lite Movil",
+  "description": "Sistema Administrativo y Punto de Venta POS Móvil para smartphones con interfaz táctil optimizada, carga rápida de documentos y facturación dual.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
