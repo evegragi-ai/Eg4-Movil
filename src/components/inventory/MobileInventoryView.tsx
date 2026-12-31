@@ -15,10 +15,14 @@ import {
   ChevronRight,
   Eye,
   Camera,
+  X,
+  AlertCircle,
+  CheckCircle,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Product } from '../../types';
 import { formatBS, formatUSD, toBs } from '../../utils/formatters';
+import { getEffectiveProductCost, roundStock } from '../../utils/inventoryHelpers';
 import { ProductImage } from '../common/ProductImage';
 import { MobileProductModal } from './MobileProductModal';
 import { MobileStockAdjustmentModal } from './MobileStockAdjustmentModal';
@@ -35,6 +39,8 @@ export const MobileInventoryView: React.FC = () => {
     handleImportInventoryExcel,
     stockLosses,
     saleReturns,
+    deleteStockLoss,
+    deleteSaleReturn,
   } = useApp();
 
   const isSingleCurrency = config.currencyMode === 'single';
@@ -57,7 +63,19 @@ export const MobileInventoryView: React.FC = () => {
   const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
   const [returnProduct, setReturnProduct] = useState<Product | null>(null);
 
+  const [notice, setNotice] = useState<{ text: string; type: 'ok' | 'err' } | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmDeleteLossId, setConfirmDeleteLossId] = useState<string | null>(null);
+  const [confirmDeleteReturnId, setConfirmDeleteReturnId] = useState<string | null>(null);
+  const [pendingExcelFile, setPendingExcelFile] = useState<File | null>(null);
+  const [isImportingExcel, setIsImportingExcel] = useState(false);
+
   const excelInputRef = useRef<HTMLInputElement>(null);
+
+  const showNotice = (text: string, type: 'ok' | 'err' = 'ok') => {
+    setNotice({ text, type });
+    setTimeout(() => setNotice((prev) => (prev?.text === text ? null : prev)), 4500);
+  };
 
   const canEdit = currentCashier.role === 'admin' || currentCashier.permissions.canEditProducts;
   const canCreate = currentCashier.role === 'admin' || currentCashier.permissions.canCreateProducts;
@@ -102,7 +120,8 @@ export const MobileInventoryView: React.FC = () => {
     products.forEach((p) => {
       totalItems++;
       totalUnits += p.stock;
-      costUSD += p.costUSD * p.stock;
+      const effectiveCost = getEffectiveProductCost(p, products);
+      costUSD += effectiveCost * p.stock;
       priceUSD += p.priceUSD * p.stock;
       if (p.stock <= 0) outCount++;
       else if (p.stock <= p.minStock) lowCount++;
@@ -110,7 +129,7 @@ export const MobileInventoryView: React.FC = () => {
 
     return {
       totalItems,
-      totalUnits,
+      totalUnits: roundStock(totalUnits),
       costUSD: Number(costUSD.toFixed(2)),
       priceUSD: Number(priceUSD.toFixed(2)),
       profitUSD: Number((priceUSD - costUSD).toFixed(2)),
@@ -121,31 +140,97 @@ export const MobileInventoryView: React.FC = () => {
 
   const handleDeleteProduct = (p: Product) => {
     if (!canDelete) {
-      alert('Acceso restringido: Función protegida. Se requieren permisos de Administrador para eliminar productos.');
+      showNotice('Acceso restringido: se requieren permisos de Administrador para eliminar productos.', 'err');
       return;
     }
-    if (confirm(`¿Eliminar definitivamente el producto "${p.name}"?`)) {
+    if (confirmDeleteId === p.id) {
       deleteProduct(p.id);
+      setConfirmDeleteId(null);
+      showNotice(`Producto "${p.name}" eliminado.`);
+    } else {
+      setConfirmDeleteId(p.id);
     }
   };
 
-  const handleExcelUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleExcelUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    if (confirm(`¿Desea importar el inventario desde "${file.name}"?`)) {
-      const res = await handleImportInventoryExcel(file, 'merge');
-      if (res.success) {
-        alert(`¡Importación completada con éxito!\n• ${res.createdCount} productos creados\n• ${res.updatedCount} actualizados.`);
-      } else {
-        alert(`Error al procesar el archivo Excel:\n${res.errors.join('\n')}`);
-      }
-    }
+    setPendingExcelFile(file);
     e.target.value = '';
+  };
+
+  const handleConfirmExcelImport = async (mode: 'merge' | 'replace') => {
+    if (!pendingExcelFile) return;
+    setIsImportingExcel(true);
+    const res = await handleImportInventoryExcel(pendingExcelFile, mode);
+    setIsImportingExcel(false);
+    setPendingExcelFile(null);
+    if (res.success) {
+      showNotice(`Importación lista: ${res.createdCount} creados y ${res.updatedCount} actualizados.`);
+    } else {
+      showNotice(`Error al procesar Excel: ${res.errors.join(' | ')}`, 'err');
+    }
   };
 
   return (
     <div className="w-full max-w-5xl mx-auto p-3 sm:p-5 space-y-3.5 sm:space-y-4 pb-8 overflow-y-auto min-w-0">
+      {/* Inline notice banner */}
+      {notice && (
+        <div
+          className={`p-3 rounded-xl shadow-md flex items-center justify-between text-xs font-bold animate-in fade-in ${
+            notice.type === 'err' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            {notice.type === 'err' ? (
+              <AlertCircle className="w-4 h-4 shrink-0" />
+            ) : (
+              <CheckCircle className="w-4 h-4 shrink-0" />
+            )}
+            <span className="break-words">{notice.text}</span>
+          </div>
+          <button type="button" onClick={() => setNotice(null)} className="text-white/80 hover:text-white shrink-0 ml-2 cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Inline Excel import confirmation bar */}
+      {pendingExcelFile && (
+        <div className="p-3 bg-blue-50 border border-blue-300 rounded-2xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+          <div className="min-w-0">
+            <span className="font-black text-[#1e5aa0] block">Importar catálogo desde Excel</span>
+            <span className="text-slate-600 truncate block">{pendingExcelFile.name}</span>
+          </div>
+          <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+            <button
+              type="button"
+              disabled={isImportingExcel}
+              onClick={() => handleConfirmExcelImport('merge')}
+              className="px-3 py-1.5 bg-[#02998a] hover:bg-teal-700 disabled:opacity-50 text-white rounded-xl font-bold cursor-pointer"
+            >
+              {isImportingExcel ? 'Importando...' : 'Fusionar'}
+            </button>
+            <button
+              type="button"
+              disabled={isImportingExcel}
+              onClick={() => handleConfirmExcelImport('replace')}
+              className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white rounded-xl font-bold cursor-pointer"
+            >
+              Reemplazar todo
+            </button>
+            <button
+              type="button"
+              disabled={isImportingExcel}
+              onClick={() => setPendingExcelFile(null)}
+              className="px-3 py-1.5 bg-white border border-slate-300 text-slate-700 rounded-xl font-bold cursor-pointer"
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Top Header & Actions */}
       <div className="bg-white border border-slate-300 rounded-2xl p-3.5 sm:p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0">
         <div className="flex items-center gap-3 min-w-0">
@@ -153,11 +238,8 @@ export const MobileInventoryView: React.FC = () => {
             <Package className="w-6 h-6" />
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight flex items-center gap-2 flex-wrap">
-              <span>Inventario y Existencias</span>
-              <span className="text-[10px] bg-blue-100 text-[#1e5aa0] font-bold px-2 py-0.5 rounded-full border border-blue-200 hidden sm:inline-flex shrink-0">
-                F2
-              </span>
+            <h1 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
+              Inventario y Existencias
             </h1>
             <p className="text-xs text-slate-500 font-medium leading-relaxed mt-0.5">
               Control táctil de catálogo, precios en divisas, mermas y existencias
@@ -198,7 +280,7 @@ export const MobileInventoryView: React.FC = () => {
             type="button"
             onClick={() => {
               if (!canCreate) {
-                alert('Acceso restringido: Se requieren permisos de Administrador para crear productos.');
+                showNotice('Acceso restringido: se requieren permisos de Administrador para crear productos.', 'err');
                 return;
               }
               setEditingProduct(null);
@@ -412,7 +494,7 @@ export const MobileInventoryView: React.FC = () => {
                                   : 'bg-emerald-50 text-emerald-800'
                               }`}
                             >
-                              Stock: {p.stock} {p.unit}
+                              Stock: {roundStock(p.stock)} {p.unit}
                             </span>
                           </div>
                         </div>
@@ -471,7 +553,7 @@ export const MobileInventoryView: React.FC = () => {
                           type="button"
                           onClick={() => {
                             if (!canAdjust) {
-                              alert('Acceso restringido: Se requieren permisos para ajustar existencias.');
+                              showNotice('Acceso restringido: se requieren permisos para ajustar existencias.', 'err');
                               return;
                             }
                             setAdjustingProduct(p);
@@ -488,7 +570,7 @@ export const MobileInventoryView: React.FC = () => {
                           type="button"
                           onClick={() => {
                             if (!canEdit) {
-                              alert('Acceso restringido: Se requieren permisos para editar productos.');
+                              showNotice('Acceso restringido: se requieren permisos para editar productos.', 'err');
                               return;
                             }
                             setEditingProduct(p);
@@ -500,14 +582,33 @@ export const MobileInventoryView: React.FC = () => {
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteProduct(p)}
-                          className="p-1.5 bg-slate-100 hover:bg-rose-50 text-rose-600 rounded-lg transition cursor-pointer"
-                          title="Eliminar producto"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {confirmDeleteId === p.id ? (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteProduct(p)}
+                              className="px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[10px] font-bold cursor-pointer"
+                            >
+                              Confirmar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-2 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-[10px] font-bold cursor-pointer"
+                            >
+                              No
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteProduct(p)}
+                            className="p-1.5 bg-slate-100 hover:bg-rose-50 text-rose-600 rounded-lg transition cursor-pointer"
+                            title="Eliminar producto"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -554,6 +655,50 @@ export const MobileInventoryView: React.FC = () => {
                     <span>{new Date(l.date).toLocaleDateString()}</span>
                   </div>
                   {l.notes && <p className="text-[10px] text-slate-400 italic">{l.notes}</p>}
+                  <div className="flex justify-end pt-1">
+                    {confirmDeleteLossId === l.id ? (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!canDelete) {
+                              showNotice('Acceso restringido: se requieren permisos para revertir mermas.', 'err');
+                              setConfirmDeleteLossId(null);
+                              return;
+                            }
+                            deleteStockLoss(l.id);
+                            setConfirmDeleteLossId(null);
+                            showNotice('Merma eliminada y stock restaurado.');
+                          }}
+                          className="px-2 py-1 bg-rose-600 text-white rounded-lg text-[10px] font-bold cursor-pointer"
+                        >
+                          Confirmar y restaurar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteLossId(null)}
+                          className="px-2 py-1 bg-slate-200 text-slate-700 rounded-lg text-[10px] font-bold cursor-pointer"
+                        >
+                          No
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!canDelete) {
+                            showNotice('Acceso restringido: se requieren permisos para revertir mermas.', 'err');
+                            return;
+                          }
+                          setConfirmDeleteLossId(l.id);
+                        }}
+                        className="px-2 py-1 text-rose-600 hover:bg-rose-50 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        <span>Eliminar</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))
             )}
@@ -588,14 +733,60 @@ export const MobileInventoryView: React.FC = () => {
                 <div key={r.id} className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs space-y-1">
                   <div className="flex items-center justify-between font-bold">
                     <span className="text-slate-900 font-mono text-[11px]">{r.returnNumber}</span>
-                    <span className="font-mono text-emerald-700 font-black">+{formatUSD(r.totalRefundUSD)}</span>
+                    <span className="font-mono text-emerald-700 font-black">
+                      {r.type === 'devolucion_proveedor' ? '-' : '+'}{formatUSD(r.totalRefundUSD)}
+                    </span>
                   </div>
                   <div className="flex items-center justify-between text-[11px] text-slate-600">
                     <span>{r.customerName}</span>
                     <span>{new Date(r.date).toLocaleDateString()}</span>
                   </div>
                   <div className="text-[10px] text-slate-500">
-                    {r.items.map((i) => `+${i.quantity} ${i.productName}`).join(', ')}
+                    {r.items.map((i) => `${r.type === 'devolucion_proveedor' ? '-' : '+'}${i.quantity} ${i.productName}`).join(', ')}
+                  </div>
+                  <div className="flex justify-end pt-1">
+                    {confirmDeleteReturnId === r.id ? (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!canDelete) {
+                              showNotice('Acceso restringido: se requieren permisos para revertir devoluciones.', 'err');
+                              setConfirmDeleteReturnId(null);
+                              return;
+                            }
+                            deleteSaleReturn(r.id);
+                            setConfirmDeleteReturnId(null);
+                            showNotice('Devolución eliminada y saldos ajustados.');
+                          }}
+                          className="px-2 py-1 bg-rose-600 text-white rounded-lg text-[10px] font-bold cursor-pointer"
+                        >
+                          Confirmar y revertir
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteReturnId(null)}
+                          className="px-2 py-1 bg-slate-200 text-slate-700 rounded-lg text-[10px] font-bold cursor-pointer"
+                        >
+                          No
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!canDelete) {
+                            showNotice('Acceso restringido: se requieren permisos para revertir devoluciones.', 'err');
+                            return;
+                          }
+                          setConfirmDeleteReturnId(r.id);
+                        }}
+                        className="px-2 py-1 text-rose-600 hover:bg-rose-50 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        <span>Eliminar</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               ))

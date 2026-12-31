@@ -1,9 +1,30 @@
-import { AppConfig, Cashier, CashShift, Customer, Expense, Loan, OtherIncome, Product, Quote, Sale, SaleReturn, StockLoss, CommercialDocument, CreditPayment } from '../types';
+import {
+  AppConfig,
+  Cashier,
+  CashShift,
+  Customer,
+  Expense,
+  Loan,
+  OtherIncome,
+  Product,
+  Quote,
+  Sale,
+  SaleReturn,
+  StockLoss,
+  CommercialDocument,
+  CreditPayment,
+  OnHoldTicket,
+  Supplier,
+  Purchase,
+  SupplierPayment,
+} from '../types';
 import { SECURITY_INFO } from './security';
 import {
+  clearAllDatabaseStores,
   idbGetMany,
   idbSetMany,
   isIndexedDBSupported,
+  mediaCount,
 } from './indexedDb';
 
 export const DEFAULT_CONFIG: AppConfig = {
@@ -40,6 +61,13 @@ export const DEFAULT_CONFIG: AppConfig = {
   nextInvoiceNumber: 1001,
   nextQuoteNumber: 501,
   nextDocNumber: 101,
+  nextPurchaseNumber: 1,
+  nextReturnNumber: 1,
+  nextExpenseNumber: 1,
+  nextIncomeNumber: 1,
+  nextLoanNumber: 1,
+  nextHoldNumber: 1,
+  customCategories: [],
   currencySymbolUSD: '$',
   currencySymbolBS: 'Bs.',
   currencyMode: 'dual',
@@ -427,6 +455,10 @@ const STORAGE_KEYS = {
   OTHER_INCOMES: 'eg4_movil_other_incomes_v1',
   LOANS: 'eg4_movil_loans_v1',
   DOCUMENTS: 'eg4_movil_documents_v1',
+  ON_HOLD_TICKETS: 'eg4_on_hold_tickets',
+  SUPPLIERS: 'eg4_movil_suppliers_v1',
+  PURCHASES: 'eg4_movil_purchases_v1',
+  SUPPLIER_PAYMENTS: 'eg4_movil_supplier_payments_v1',
 };
 
 const IDB_MIGRATION_FLAG = 'eg4_idb_migrated_v1';
@@ -459,7 +491,11 @@ function safeGetItem<T>(key: string, defaultValue: T): T {
 function safeSetLocalFallback(key: string, val: any): void {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.setItem(key, JSON.stringify(val));
+      const serialized = JSON.stringify(val);
+      // Mirror only compact keys (<= 240 KB) to avoid exceeding localStorage quota
+      if (serialized.length <= 240 * 1024) {
+        window.localStorage.setItem(key, serialized);
+      }
     }
   } catch {
     // Quota exceeded or private mode — ignored when IndexedDB is active
@@ -483,6 +519,10 @@ export type AppDataState = {
   otherIncomes: OtherIncome[];
   loans: Loan[];
   documents: CommercialDocument[];
+  onHoldTickets: OnHoldTicket[];
+  suppliers: Supplier[];
+  purchases: Purchase[];
+  supplierPayments: SupplierPayment[];
 };
 
 function buildNormalizedData(source: Record<string, any>): AppDataState {
@@ -505,11 +545,20 @@ function buildNormalizedData(source: Record<string, any>): AppDataState {
   const otherIncomes = (source[STORAGE_KEYS.OTHER_INCOMES] as OtherIncome[]) || [];
   const loans = (source[STORAGE_KEYS.LOANS] as Loan[]) || [];
   const documents = source[STORAGE_KEYS.DOCUMENTS] as CommercialDocument[] | undefined;
+  const onHoldTickets = (source[STORAGE_KEYS.ON_HOLD_TICKETS] as OnHoldTicket[]) || [];
+  const suppliers = (source[STORAGE_KEYS.SUPPLIERS] as Supplier[]) || [];
+  const purchases = (source[STORAGE_KEYS.PURCHASES] as Purchase[]) || [];
+  const supplierPayments = (source[STORAGE_KEYS.SUPPLIER_PAYMENTS] as SupplierPayment[]) || [];
 
   return {
-    config: { ...DEFAULT_CONFIG, ...(config || {}) },
-    products: Array.isArray(products) && products.length > 0 ? products : INITIAL_PRODUCTS,
-    customers: Array.isArray(customers) && customers.length > 0 ? customers : INITIAL_CUSTOMERS,
+    config: {
+      ...DEFAULT_CONFIG,
+      ...(config || {}),
+      tax1: { ...DEFAULT_CONFIG.tax1, ...(config?.tax1 || {}) },
+      tax2: { ...DEFAULT_CONFIG.tax2, ...(config?.tax2 || {}) },
+    },
+    products: Array.isArray(products) ? products : INITIAL_PRODUCTS,
+    customers: Array.isArray(customers) ? customers : INITIAL_CUSTOMERS,
     sales,
     creditPayments,
     quotes,
@@ -522,7 +571,11 @@ function buildNormalizedData(source: Record<string, any>): AppDataState {
     expenses,
     otherIncomes,
     loans,
-    documents: Array.isArray(documents) && documents.length > 0 ? documents : INITIAL_COMMERCIAL_DOCUMENTS,
+    documents: Array.isArray(documents) ? documents : INITIAL_COMMERCIAL_DOCUMENTS,
+    onHoldTickets: Array.isArray(onHoldTickets) ? onHoldTickets : [],
+    suppliers: Array.isArray(suppliers) ? suppliers : [],
+    purchases: Array.isArray(purchases) ? purchases : [],
+    supplierPayments: Array.isArray(supplierPayments) ? supplierPayments : [],
   };
 }
 
@@ -598,6 +651,10 @@ function mapDataToEntries(data: Partial<AppDataState>): Array<[string, any]> {
   if (data.otherIncomes !== undefined) entries.push([STORAGE_KEYS.OTHER_INCOMES, data.otherIncomes]);
   if (data.loans !== undefined) entries.push([STORAGE_KEYS.LOANS, data.loans]);
   if (data.documents !== undefined) entries.push([STORAGE_KEYS.DOCUMENTS, data.documents]);
+  if (data.onHoldTickets !== undefined) entries.push([STORAGE_KEYS.ON_HOLD_TICKETS, data.onHoldTickets]);
+  if (data.suppliers !== undefined) entries.push([STORAGE_KEYS.SUPPLIERS, data.suppliers]);
+  if (data.purchases !== undefined) entries.push([STORAGE_KEYS.PURCHASES, data.purchases]);
+  if (data.supplierPayments !== undefined) entries.push([STORAGE_KEYS.SUPPLIER_PAYMENTS, data.supplierPayments]);
   return entries;
 }
 
@@ -627,11 +684,18 @@ export const saveToStorage = (data: Partial<AppDataState>) => {
   void saveToStorageAsync(data);
 };
 
-export const exportFullBackup = (data: any) => {
+export const exportFullBackup = async (data: any) => {
+  const mediaItems = await mediaCount();
+  const compactMode =
+    (Array.isArray(data?.products) && data.products.length > 80) ||
+    (Array.isArray(data?.sales) && data.sales.length > 400) ||
+    mediaItems > 15;
+
   const payload = {
     appName: 'EG4 Lite Movil',
-    version: '2.1.0-movil-idb',
+    version: '2.2.0-movil-idb-v2',
     exportedAt: new Date().toISOString(),
+    compact: compactMode,
     _securityPayload: {
       author: SECURITY_INFO.author,
       email: SECURITY_INFO.email,
@@ -642,7 +706,7 @@ export const exportFullBackup = (data: any) => {
     },
     data,
   };
-  const str = JSON.stringify(payload, null, 2);
+  const str = compactMode ? JSON.stringify(payload) : JSON.stringify(payload, null, 2);
   const blob = new Blob([str], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -669,6 +733,22 @@ export const importFullBackup = async (file: File): Promise<AppDataState> => {
         if (!rawData.products || !rawData.config) {
           throw new Error('Faltan datos indispensables en el respaldo.');
         }
+        // Clear stale keys before writing imported backup so deleted records don't survive
+        memoryStore.clear();
+        if (isIndexedDBSupported()) {
+          try {
+            await clearAllDatabaseStores();
+          } catch {
+            // Ignore clear errors before overwrite
+          }
+        }
+        try {
+          if (typeof window !== 'undefined' && window.localStorage) {
+            Object.values(STORAGE_KEYS).forEach((k) => window.localStorage.removeItem(k));
+          }
+        } catch {
+          // Ignore
+        }
         await saveToStorageAsync(rawData);
         const normalized = loadInitialData();
         resolve(normalized);
@@ -679,4 +759,23 @@ export const importFullBackup = async (file: File): Promise<AppDataState> => {
     reader.onerror = () => reject(new Error('Error al leer el archivo.'));
     reader.readAsText(file);
   });
+};
+
+export const resetFactoryDatabase = async (): Promise<AppDataState> => {
+  memoryStore.clear();
+  try {
+    if (isIndexedDBSupported()) {
+      await clearAllDatabaseStores();
+    }
+  } catch (err) {
+    console.warn('Error limpiando IndexedDB:', err);
+  }
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      Object.values(STORAGE_KEYS).forEach((k) => window.localStorage.removeItem(k));
+    }
+  } catch {
+    // Ignore
+  }
+  return buildNormalizedData({});
 };

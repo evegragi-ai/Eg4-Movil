@@ -31,6 +31,16 @@ const EXPENSE_CATEGORIES = [
   { id: 'otro', label: 'Otros Gastos' },
 ];
 
+const INCOME_CATEGORIES: Array<{ id: OtherIncome['category']; label: string }> = [
+  { id: 'aporte_capital', label: 'Aporte de Capital' },
+  { id: 'venta_activo', label: 'Venta de Activo' },
+  { id: 'alquiler_espacio', label: 'Alquiler de Espacio' },
+  { id: 'intereses_rendimiento', label: 'Intereses / Rendimiento' },
+  { id: 'servicio_especial', label: 'Servicio Especial' },
+  { id: 'recuperacion_deuda', label: 'Recuperación de Deuda' },
+  { id: 'otro', label: 'Otro Ingreso' },
+];
+
 export const MobileFinancesView: React.FC = () => {
   const {
     expenses,
@@ -44,6 +54,7 @@ export const MobileFinancesView: React.FC = () => {
     deleteLoan,
     addLoanPayment,
     sales,
+    creditPayments,
     config,
   } = useApp();
 
@@ -58,6 +69,15 @@ export const MobileFinancesView: React.FC = () => {
   const [expBeneficiary, setExpBeneficiary] = useState('');
   const [expRef, setExpRef] = useState('');
 
+  // Income modal state
+  const [isIncomeModalOpen, setIsIncomeModalOpen] = useState(false);
+  const [incCategory, setIncCategory] = useState<OtherIncome['category']>('aporte_capital');
+  const [incDescription, setIncDescription] = useState('');
+  const [incAmountUSD, setIncAmountUSD] = useState('');
+  const [incMethod, setIncMethod] = useState('efectivo_usd');
+  const [incSource, setIncSource] = useState('');
+  const [incRef, setIncRef] = useState('');
+
   // Loan modal state
   const [isLoanModalOpen, setIsLoanModalOpen] = useState(false);
   const [loanType, setLoanType] = useState<'tomado' | 'otorgado'>('tomado');
@@ -70,10 +90,20 @@ export const MobileFinancesView: React.FC = () => {
   const [loanPayAmountUSD, setLoanPayAmountUSD] = useState('');
   const [loanPayMethod, setLoanPayMethod] = useState('efectivo_usd');
 
+  // Inline 2-tap delete confirmations
+  const [confirmDeleteExpId, setConfirmDeleteExpId] = useState<string | null>(null);
+  const [confirmDeleteIncId, setConfirmDeleteIncId] = useState<string | null>(null);
+  const [confirmDeleteLoanId, setConfirmDeleteLoanId] = useState<string | null>(null);
+
   const totals = useMemo(() => {
     const totalExpUSD = expenses.reduce((acc, e) => acc + e.amountUSD, 0);
     const totalIncUSD = otherIncomes.reduce((acc, i) => acc + i.amountUSD, 0);
-    const salesIncomeUSD = sales.filter((s) => s.status === 'completada').reduce((acc, s) => acc + s.totalUSD, 0);
+    // Count real cash collected from non-voided sales (net of change) + credit payments collected
+    const salesCollectedUSD = sales
+      .filter((s) => s.status !== 'anulada')
+      .reduce((acc, s) => acc + Math.min(s.totalUSD, s.paidAmountUSD ?? s.totalUSD), 0);
+    const creditCollectedUSD = (creditPayments || []).reduce((acc, cp) => acc + (cp.amountUSD || 0), 0);
+    const salesIncomeUSD = Number((salesCollectedUSD + creditCollectedUSD).toFixed(2));
     const loansPayableUSD = loans.filter((l) => l.type === 'tomado' && l.status === 'activo').reduce((acc, l) => acc + l.remainingAmountUSD, 0);
     const loansReceivableUSD = loans.filter((l) => l.type === 'otorgado' && l.status === 'activo').reduce((acc, l) => acc + l.remainingAmountUSD, 0);
     const netFlowUSD = Number((salesIncomeUSD + totalIncUSD - totalExpUSD).toFixed(2));
@@ -84,12 +114,14 @@ export const MobileFinancesView: React.FC = () => {
       totalIncUSD: Number(totalIncUSD.toFixed(2)),
       totalIncBS: toBs(totalIncUSD, config.exchangeRate),
       salesIncomeUSD,
-      loansPayableUSD,
-      loansReceivableUSD,
+      salesCollectedUSD: Number(salesCollectedUSD.toFixed(2)),
+      creditCollectedUSD: Number(creditCollectedUSD.toFixed(2)),
+      loansPayableUSD: Number(loansPayableUSD.toFixed(2)),
+      loansReceivableUSD: Number(loansReceivableUSD.toFixed(2)),
       netFlowUSD,
       netFlowBS: toBs(netFlowUSD, config.exchangeRate),
     };
-  }, [expenses, otherIncomes, sales, loans, config.exchangeRate]);
+  }, [expenses, otherIncomes, sales, creditPayments, loans, config.exchangeRate]);
 
   const handleCreateExpense = (e: React.FormEvent) => {
     e.preventDefault();
@@ -113,6 +145,30 @@ export const MobileFinancesView: React.FC = () => {
     setExpBeneficiary('');
     setExpRef('');
     setIsExpenseModalOpen(false);
+  };
+
+  const handleCreateIncome = (e: React.FormEvent) => {
+    e.preventDefault();
+    const amt = parseFloat(incAmountUSD);
+    if (!amt || amt <= 0 || !incDescription.trim()) return;
+
+    addOtherIncome({
+      category: incCategory,
+      description: incDescription.trim(),
+      amountUSD: amt,
+      amountBS: toBs(amt, config.exchangeRate),
+      exchangeRate: config.exchangeRate,
+      paymentMethod: incMethod,
+      receivedFrom: incSource.trim() || undefined,
+      reference: incRef.trim() || undefined,
+      date: new Date().toISOString(),
+    });
+
+    setIncDescription('');
+    setIncAmountUSD('');
+    setIncSource('');
+    setIncRef('');
+    setIsIncomeModalOpen(false);
   };
 
   const handleCreateLoan = (e: React.FormEvent) => {
@@ -161,11 +217,25 @@ export const MobileFinancesView: React.FC = () => {
       'Categoría': e.category,
       'Descripción': e.description,
       'Beneficiario': e.beneficiary || '',
+      'Referencia': e.reference || '',
       'Monto ($)': e.amountUSD,
       'Monto (Bs.)': e.amountBS,
       'Método': e.paymentMethod,
     }));
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(expRows), 'Gastos');
+
+    const incRows = otherIncomes.map((i) => ({
+      'N° Ingreso': i.incomeNumber,
+      'Fecha': formatDate(i.date),
+      'Categoría': i.category,
+      'Descripción': i.description,
+      'Origen': i.receivedFrom || '',
+      'Referencia': i.reference || '',
+      'Monto ($)': i.amountUSD,
+      'Monto (Bs.)': i.amountBS,
+      'Método': i.paymentMethod,
+    }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(incRows), 'Ingresos_Varios');
 
     const loansRows = loans.map((l) => ({
       'N° Préstamo': l.loanNumber,
@@ -174,6 +244,7 @@ export const MobileFinancesView: React.FC = () => {
       'Monto Original ($)': l.originalAmountUSD,
       'Saldo Pendiente ($)': l.remainingAmountUSD,
       'Estado': l.status,
+      'Notas': l.notes || '',
     }));
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(loansRows), 'Prestamos');
 
@@ -189,11 +260,8 @@ export const MobileFinancesView: React.FC = () => {
             <DollarSign className="w-6 h-6" />
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight flex items-center gap-2 flex-wrap">
-              <span>Finanzas y Gastos</span>
-              <span className="text-[10px] bg-blue-100 text-[#1e5aa0] font-bold px-2 py-0.5 rounded-full border border-blue-200 hidden sm:inline-flex shrink-0">
-                F7
-              </span>
+            <h1 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
+              Finanzas y Gastos
             </h1>
             <p className="text-xs text-slate-500 font-medium leading-relaxed mt-0.5">
               Control de egresos operativos, préstamos y flujo de caja neto
@@ -219,6 +287,17 @@ export const MobileFinancesView: React.FC = () => {
             >
               <Plus className="w-4 h-4" />
               <span>Registrar Gasto</span>
+            </button>
+          )}
+
+          {activeTab === 'incomes' && (
+            <button
+              type="button"
+              onClick={() => setIsIncomeModalOpen(true)}
+              className="px-3.5 sm:px-4 py-1.5 sm:py-2 bg-[#02998a] hover:bg-[#008779] text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition active:scale-95 cursor-pointer shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Registrar Ingreso</span>
             </button>
           )}
 
@@ -265,11 +344,11 @@ export const MobileFinancesView: React.FC = () => {
       </div>
 
       {/* Tab Selector */}
-      <div className="flex items-center gap-1.5 border-b border-slate-300 pb-1 overflow-x-auto text-xs font-bold">
+      <div className="flex items-center gap-1.5 border-b border-slate-300 pb-1 overflow-x-auto no-scrollbar text-xs font-bold">
         <button
           type="button"
           onClick={() => setActiveTab('expenses')}
-          className={`py-2 px-3.5 rounded-xl transition ${
+          className={`py-2 px-3 rounded-xl transition whitespace-nowrap shrink-0 cursor-pointer ${
             activeTab === 'expenses'
               ? 'bg-rose-600 text-white shadow-xs'
               : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
@@ -280,8 +359,20 @@ export const MobileFinancesView: React.FC = () => {
 
         <button
           type="button"
+          onClick={() => setActiveTab('incomes')}
+          className={`py-2 px-3 rounded-xl transition whitespace-nowrap shrink-0 cursor-pointer ${
+            activeTab === 'incomes'
+              ? 'bg-[#02998a] text-white shadow-xs'
+              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+          }`}
+        >
+          Ingresos ({otherIncomes.length})
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveTab('loans')}
-          className={`py-2 px-3.5 rounded-xl transition ${
+          className={`py-2 px-3 rounded-xl transition whitespace-nowrap shrink-0 cursor-pointer ${
             activeTab === 'loans'
               ? 'bg-[#1e5aa0] text-white shadow-xs'
               : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
@@ -293,7 +384,7 @@ export const MobileFinancesView: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveTab('flow')}
-          className={`py-2 px-3.5 rounded-xl transition ${
+          className={`py-2 px-3 rounded-xl transition whitespace-nowrap shrink-0 cursor-pointer ${
             activeTab === 'flow'
               ? 'bg-emerald-600 text-white shadow-xs'
               : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
@@ -343,17 +434,115 @@ export const MobileFinancesView: React.FC = () => {
                   <span className="text-[10px] text-slate-400">
                     Método: <strong>{exp.paymentMethod}</strong> {exp.reference ? `• Ref: ${exp.reference}` : ''}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (confirm(`¿Eliminar gasto ${exp.expenseNumber}?`)) {
-                        deleteExpense(exp.id);
-                      }
-                    }}
-                    className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  {confirmDeleteExpId === exp.id ? (
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold text-rose-700">¿Eliminar?</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          deleteExpense(exp.id);
+                          setConfirmDeleteExpId(null);
+                        }}
+                        className="px-2 py-0.5 bg-rose-600 text-white rounded text-[10px] font-bold"
+                      >
+                        Sí
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteExpId(null)}
+                        className="px-2 py-0.5 bg-slate-200 text-slate-700 rounded text-[10px] font-bold"
+                      >
+                        No
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteExpId(exp.id)}
+                      className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded"
+                      title="Eliminar gasto"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* Other Incomes Tab */}
+      {activeTab === 'incomes' && (
+        <div className="space-y-2.5">
+          {otherIncomes.length === 0 ? (
+            <div className="bg-white border border-slate-300 rounded-2xl p-8 text-center text-slate-400 text-xs shadow-xs">
+              No hay ingresos varios registrados aún.
+            </div>
+          ) : (
+            otherIncomes.map((inc) => (
+              <div
+                key={inc.id}
+                className="bg-white border border-slate-300 hover:border-teal-400 rounded-2xl p-3.5 shadow-xs transition space-y-2"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-bold text-slate-700 text-xs">{inc.incomeNumber}</span>
+                      <span className="text-[9px] font-bold px-2 py-0.2 rounded-full bg-teal-50 text-teal-800 border border-teal-200">
+                        {INCOME_CATEGORIES.find((c) => c.id === inc.category)?.label || inc.category}
+                      </span>
+                    </div>
+                    <h4 className="font-bold text-xs text-slate-900 mt-1">{inc.description}</h4>
+                    {inc.receivedFrom && (
+                      <span className="text-[11px] text-slate-500 block">Origen: {inc.receivedFrom}</span>
+                    )}
+                  </div>
+
+                  <div className="text-right flex-shrink-0">
+                    <span className="text-base font-black font-mono text-emerald-700 block leading-tight">
+                      +{formatUSD(inc.amountUSD)}
+                    </span>
+                    <span className="text-[10px] text-slate-500 font-mono block">+{formatBS(inc.amountBS)}</span>
+                    <span className="text-[9px] text-slate-400 font-mono block mt-0.5">{formatDate(inc.date)}</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                  <span className="text-[10px] text-slate-400">
+                    Método: <strong>{inc.paymentMethod}</strong> {inc.reference ? `• Ref: ${inc.reference}` : ''}
+                  </span>
+                  {confirmDeleteIncId === inc.id ? (
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold text-rose-700">¿Eliminar?</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          deleteOtherIncome(inc.id);
+                          setConfirmDeleteIncId(null);
+                        }}
+                        className="px-2 py-0.5 bg-rose-600 text-white rounded text-[10px] font-bold"
+                      >
+                        Sí
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteIncId(null)}
+                        className="px-2 py-0.5 bg-slate-200 text-slate-700 rounded text-[10px] font-bold"
+                      >
+                        No
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteIncId(inc.id)}
+                      className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded"
+                      title="Eliminar ingreso"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             ))
@@ -433,17 +622,36 @@ export const MobileFinancesView: React.FC = () => {
                           Abonar
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (confirm(`¿Eliminar préstamo ${loan.loanNumber}?`)) {
-                            deleteLoan(loan.id);
-                          }
-                        }}
-                        className="p-1 text-slate-400 hover:text-rose-600"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {confirmDeleteLoanId === loan.id ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              deleteLoan(loan.id);
+                              setConfirmDeleteLoanId(null);
+                            }}
+                            className="px-2 py-0.5 bg-rose-600 text-white rounded text-[10px] font-bold"
+                          >
+                            Sí
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteLoanId(null)}
+                            className="px-2 py-0.5 bg-slate-200 text-slate-700 rounded text-[10px] font-bold"
+                          >
+                            No
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteLoanId(loan.id)}
+                          className="p-1 text-slate-400 hover:text-rose-600"
+                          title="Eliminar préstamo"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -462,8 +670,16 @@ export const MobileFinancesView: React.FC = () => {
 
           <div className="space-y-2 text-xs">
             <div className="flex items-center justify-between p-2.5 bg-emerald-50 rounded-xl border border-emerald-200">
-              <span className="font-bold text-slate-800">(+) Ventas de Mercancía en Caja (POS)</span>
-              <span className="font-mono font-bold text-emerald-700">{formatUSD(totals.salesIncomeUSD)}</span>
+              <div>
+                <span className="font-bold text-slate-800 block">(+) Ventas Cobradas en Caja (POS)</span>
+                <span className="text-[10px] text-slate-500">Contado / abono inicial de crédito</span>
+              </div>
+              <span className="font-mono font-bold text-emerald-700">{formatUSD(totals.salesCollectedUSD)}</span>
+            </div>
+
+            <div className="flex items-center justify-between p-2.5 bg-emerald-50 rounded-xl border border-emerald-200">
+              <span className="font-bold text-slate-800">(+) Abonos de Créditos Cobrados</span>
+              <span className="font-mono font-bold text-emerald-700">{formatUSD(totals.creditCollectedUSD)}</span>
             </div>
 
             <div className="flex items-center justify-between p-2.5 bg-emerald-50 rounded-xl border border-emerald-200">
@@ -559,15 +775,27 @@ export const MobileFinancesView: React.FC = () => {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">Beneficiario (Opcional):</label>
-                <input
-                  type="text"
-                  value={expBeneficiary}
-                  onChange={(e) => setExpBeneficiary(e.target.value)}
-                  placeholder="Persona o empresa..."
-                  className="w-full p-2 bg-white border border-slate-300 rounded-xl text-xs"
-                />
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Beneficiario (Opc.):</label>
+                  <input
+                    type="text"
+                    value={expBeneficiary}
+                    onChange={(e) => setExpBeneficiary(e.target.value)}
+                    placeholder="Persona o empresa..."
+                    className="w-full p-2 bg-white border border-slate-300 rounded-xl text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Referencia (Opc.):</label>
+                  <input
+                    type="text"
+                    value={expRef}
+                    onChange={(e) => setExpRef(e.target.value)}
+                    placeholder="N° comprobante..."
+                    className="w-full p-2 bg-white border border-slate-300 rounded-xl text-xs font-mono"
+                  />
+                </div>
               </div>
 
               <div className="pt-2 flex items-center justify-end gap-2">
@@ -646,6 +874,17 @@ export const MobileFinancesView: React.FC = () => {
                   onChange={(e) => setLoanAmountUSD(e.target.value)}
                   placeholder="0.00"
                   className="w-full p-2 bg-white border border-slate-300 rounded-xl font-mono font-bold text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Notas (Opcional):</label>
+                <input
+                  type="text"
+                  value={loanNotes}
+                  onChange={(e) => setLoanNotes(e.target.value)}
+                  placeholder="Condiciones, fecha de pago..."
+                  className="w-full p-2 bg-white border border-slate-300 rounded-xl text-xs"
                 />
               </div>
 
@@ -728,6 +967,115 @@ export const MobileFinancesView: React.FC = () => {
                   className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold active:scale-95 shadow-xs"
                 >
                   Registrar Abono
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* Other Income Modal */}
+      {isIncomeModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-950/70 backdrop-blur-xs select-none animate-in fade-in">
+          <div className="bg-white border-2 border-slate-300 w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden flex flex-col text-slate-800">
+            <div className="px-4 py-3 bg-[#02998a] text-white flex items-center justify-between">
+              <h3 className="font-bold text-sm">Registrar Ingreso Vario</h3>
+              <button onClick={() => setIsIncomeModalOpen(false)} className="w-6 h-6 text-white">✕</button>
+            </div>
+
+            <form onSubmit={handleCreateIncome} className="p-4 space-y-3 text-xs bg-slate-50">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Categoría:</label>
+                <select
+                  value={incCategory}
+                  onChange={(e) => setIncCategory(e.target.value as OtherIncome['category'])}
+                  className="w-full p-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold"
+                >
+                  {INCOME_CATEGORIES.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Descripción *:</label>
+                <input
+                  type="text"
+                  required
+                  value={incDescription}
+                  onChange={(e) => setIncDescription(e.target.value)}
+                  placeholder="Ej. Aporte de capital, alquiler..."
+                  className="w-full p-2 bg-white border border-slate-300 rounded-xl text-xs"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Monto ($) *:</label>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0.01"
+                    required
+                    value={incAmountUSD}
+                    onChange={(e) => setIncAmountUSD(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full p-2 bg-white border border-slate-300 rounded-xl font-mono font-bold text-xs text-emerald-700"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Método:</label>
+                  <select
+                    value={incMethod}
+                    onChange={(e) => setIncMethod(e.target.value)}
+                    className="w-full p-2 bg-white border border-slate-300 rounded-xl text-xs"
+                  >
+                    <option value="efectivo_usd">Efectivo ($)</option>
+                    <option value="efectivo_bs">Efectivo (Bs)</option>
+                    <option value="pago_movil">Pago Móvil</option>
+                    <option value="punto_venta">Punto Venta</option>
+                    <option value="zelle">Zelle</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Origen (Opc.):</label>
+                  <input
+                    type="text"
+                    value={incSource}
+                    onChange={(e) => setIncSource(e.target.value)}
+                    placeholder="Socio, cliente..."
+                    className="w-full p-2 bg-white border border-slate-300 rounded-xl text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Referencia (Opc.):</label>
+                  <input
+                    type="text"
+                    value={incRef}
+                    onChange={(e) => setIncRef(e.target.value)}
+                    placeholder="N° ref..."
+                    className="w-full p-2 bg-white border border-slate-300 rounded-xl text-xs font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsIncomeModalOpen(false)}
+                  className="px-3 py-2 bg-slate-200 text-slate-700 rounded-xl font-bold"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-[#02998a] hover:bg-[#008779] text-white rounded-xl font-bold active:scale-95 shadow-xs"
+                >
+                  Guardar Ingreso
                 </button>
               </div>
             </form>

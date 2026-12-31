@@ -14,6 +14,7 @@ import {
 import * as XLSX from 'xlsx';
 import { useApp } from '../../context/AppContext';
 import { formatBS, formatUSD, formatDate, toBs } from '../../utils/formatters';
+import { getEffectiveProductCost } from '../../utils/inventoryHelpers';
 
 export const MobileExecutiveReportsView: React.FC = () => {
   const {
@@ -23,6 +24,10 @@ export const MobileExecutiveReportsView: React.FC = () => {
     otherIncomes,
     saleReturns,
     stockLosses,
+    purchases,
+    suppliers,
+    customers,
+    loans,
     config,
   } = useApp();
 
@@ -42,9 +47,24 @@ export const MobileExecutiveReportsView: React.FC = () => {
     return true;
   };
 
-  const periodSales = useMemo(() => sales.filter((s) => s.status === 'completada' && filterDate(s.date)), [sales, period]);
-  const grossSalesUSD = useMemo(() => periodSales.reduce((acc, s) => acc + s.totalUSD, 0), [periodSales]);
-  const returnsUSD = useMemo(() => saleReturns.filter((r) => filterDate(r.date)).reduce((acc, r) => acc + r.totalRefundUSD, 0), [saleReturns, period]);
+  const periodSales = useMemo(
+    () => sales.filter((s) => s.status !== 'anulada' && filterDate(s.date)),
+    [sales, period]
+  );
+  const grossSalesUSD = useMemo(
+    () => Number(periodSales.reduce((acc, s) => acc + s.totalUSD, 0).toFixed(2)),
+    [periodSales]
+  );
+  const returnsUSD = useMemo(
+    () =>
+      Number(
+        saleReturns
+          .filter((r) => r.type !== 'devolucion_proveedor' && filterDate(r.date))
+          .reduce((acc, r) => acc + r.totalRefundUSD, 0)
+          .toFixed(2)
+      ),
+    [saleReturns, period]
+  );
   const netSalesUSD = Math.max(0, Number((grossSalesUSD - returnsUSD).toFixed(2)));
 
   const cogsUSD = useMemo(() => {
@@ -52,7 +72,12 @@ export const MobileExecutiveReportsView: React.FC = () => {
     periodSales.forEach((s) => {
       s.items.forEach((item) => {
         const prod = products.find((p) => p.id === item.productId || p.code === item.code);
-        const unitCost = prod ? prod.costUSD : item.priceUSD * 0.7;
+        const unitCost =
+          item.costUSD && item.costUSD > 0
+            ? item.costUSD
+            : prod
+            ? getEffectiveProductCost(prod, products)
+            : item.priceUSD * 0.7;
         sum += unitCost * item.quantity;
       });
     });
@@ -68,6 +93,30 @@ export const MobileExecutiveReportsView: React.FC = () => {
 
   const netProfitUSD = Number((grossProfitUSD + incomesUSD - expensesUSD - lossesUSD).toFixed(2));
   const netMarginPercent = netSalesUSD > 0 ? Number(((netProfitUSD / netSalesUSD) * 100).toFixed(1)) : 0;
+
+  const purchasesUSD = useMemo(
+    () =>
+      purchases
+        .filter((p) => p.paymentStatus !== 'anulada' && filterDate(p.date))
+        .reduce((acc, p) => acc + p.totalUSD, 0),
+    [purchases, period]
+  );
+  const accountsReceivableUSD = useMemo(
+    () => customers.reduce((acc, c) => acc + Math.max(0, c.currentDebtUSD || 0), 0),
+    [customers]
+  );
+  const accountsPayableUSD = useMemo(
+    () => suppliers.reduce((acc, s) => acc + Math.max(0, s.currentPayableUSD || 0), 0),
+    [suppliers]
+  );
+  const loansPayableUSD = useMemo(
+    () => loans.filter((l) => l.type === 'tomado' && l.status !== 'liquidado').reduce((acc, l) => acc + l.remainingAmountUSD, 0),
+    [loans]
+  );
+  const loansReceivableUSD = useMemo(
+    () => loans.filter((l) => l.type === 'otorgado' && l.status !== 'liquidado').reduce((acc, l) => acc + l.remainingAmountUSD, 0),
+    [loans]
+  );
 
   const handleExportExcel = () => {
     const wb = XLSX.utils.book_new();
@@ -86,7 +135,16 @@ export const MobileExecutiveReportsView: React.FC = () => {
       { Concepto: '(=) UTILIDAD NETA FINAL DEL NEGOCIO', 'Monto ($)': netProfitUSD, 'Monto (Bs.)': toBs(netProfitUSD, config.exchangeRate), 'Margen %': `${netMarginPercent}%` },
     ];
 
+    const balanceRows = [
+      { Indicador: 'Compras del Período', 'Monto ($)': purchasesUSD, 'Monto (Bs.)': toBs(purchasesUSD, config.exchangeRate) },
+      { Indicador: 'Cuentas por Cobrar (Clientes)', 'Monto ($)': accountsReceivableUSD, 'Monto (Bs.)': toBs(accountsReceivableUSD, config.exchangeRate) },
+      { Indicador: 'Cuentas por Pagar (Proveedores)', 'Monto ($)': accountsPayableUSD, 'Monto (Bs.)': toBs(accountsPayableUSD, config.exchangeRate) },
+      { Indicador: 'Préstamos por Cobrar', 'Monto ($)': loansReceivableUSD, 'Monto (Bs.)': toBs(loansReceivableUSD, config.exchangeRate) },
+      { Indicador: 'Préstamos por Pagar', 'Monto ($)': loansPayableUSD, 'Monto (Bs.)': toBs(loansPayableUSD, config.exchangeRate) },
+    ];
+
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(plRows), 'Estado_Resultados');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(balanceRows), 'Balance_Consolidado');
     XLSX.writeFile(wb, `Estado_Resultados_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
@@ -99,11 +157,8 @@ export const MobileExecutiveReportsView: React.FC = () => {
             <TrendingUp className="w-6 h-6" />
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight flex items-center gap-2 flex-wrap">
-              <span>Informes Gerenciales (P&L)</span>
-              <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full border border-emerald-300 hidden sm:inline-flex shrink-0">
-                F8
-              </span>
+            <h1 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
+              Informes Gerenciales (P&L)
             </h1>
             <p className="text-xs text-slate-500 font-medium leading-relaxed mt-0.5">
               Estado de Resultados, rentabilidad neta real y márgenes de ganancia
@@ -262,6 +317,34 @@ export const MobileExecutiveReportsView: React.FC = () => {
               <span className="text-xs font-mono font-bold block mt-0.5">
                 {formatBS(toBs(netProfitUSD, config.exchangeRate))}
               </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Consolidated Balance: Purchases, Receivables, Payables & Loans */}
+      <div className="bg-white border border-slate-300 rounded-2xl p-3.5 sm:p-5 shadow-xs space-y-2.5 min-w-0">
+        <h3 className="font-bold text-xs uppercase tracking-wider text-slate-800 pb-2 border-b border-slate-200">
+          Resumen Consolidado (Compras, Créditos y Préstamos)
+        </h3>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          <div className="p-2.5 rounded-xl bg-teal-50 border border-teal-200">
+            <span className="text-[10px] font-bold text-teal-800 uppercase block">Compras Período</span>
+            <span className="font-mono font-black text-base text-teal-900">{formatUSD(purchasesUSD)}</span>
+          </div>
+          <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200">
+            <span className="text-[10px] font-bold text-[#1e5aa0] uppercase block">Por Cobrar Clientes</span>
+            <span className="font-mono font-black text-base text-[#1e5aa0]">{formatUSD(accountsReceivableUSD)}</span>
+          </div>
+          <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200">
+            <span className="text-[10px] font-bold text-rose-800 uppercase block">Por Pagar Proveed.</span>
+            <span className="font-mono font-black text-base text-rose-700">{formatUSD(accountsPayableUSD)}</span>
+          </div>
+          <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200">
+            <span className="text-[10px] font-bold text-amber-900 uppercase block">Préstamos Activos</span>
+            <div className="font-mono font-bold text-[11px] text-amber-950 leading-tight mt-0.5">
+              <div>Pagar: {formatUSD(loansPayableUSD)}</div>
+              <div>Cobrar: {formatUSD(loansReceivableUSD)}</div>
             </div>
           </div>
         </div>

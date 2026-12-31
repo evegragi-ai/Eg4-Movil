@@ -25,6 +25,7 @@ export const MobileQuotesView: React.FC = () => {
   } = useApp();
 
   const [searchTerm, setSearchTerm] = useState<string>('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const filteredQuotes = useMemo(() => {
     const term = searchTerm.toLowerCase().trim();
@@ -49,11 +50,8 @@ export const MobileQuotesView: React.FC = () => {
             <FileSpreadsheet className="w-6 h-6" />
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight flex items-center gap-2 flex-wrap">
-              <span>Presupuestos y Cotizaciones</span>
-              <span className="text-[10px] bg-blue-100 text-[#1e5aa0] font-bold px-2 py-0.5 rounded-full border border-blue-200 hidden sm:inline-flex shrink-0">
-                F4
-              </span>
+            <h1 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
+              Presupuestos y Cotizaciones
             </h1>
             <p className="text-xs text-slate-500 font-medium leading-relaxed mt-0.5">
               Emita propuestas en USD y Bs, compártalas por WhatsApp y conviértalas a venta en 1 toque
@@ -172,18 +170,37 @@ export const MobileQuotesView: React.FC = () => {
                       </button>
                     )}
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (confirm(`¿Eliminar la cotización ${quote.quoteNumber}?`)) {
-                          deleteQuote(quote.id);
-                        }
-                      }}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
-                      title="Eliminar cotización"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {confirmDeleteId === quote.id ? (
+                      <div className="flex items-center gap-1 bg-rose-50 border border-rose-200 rounded-lg px-2 py-1">
+                        <span className="text-[10px] font-bold text-rose-700">¿Eliminar?</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            deleteQuote(quote.id);
+                            setConfirmDeleteId(null);
+                          }}
+                          className="px-2 py-0.5 bg-rose-600 text-white rounded text-[10px] font-bold"
+                        >
+                          Sí
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-2 py-0.5 bg-white border border-slate-300 text-slate-700 rounded text-[10px] font-bold"
+                        >
+                          No
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(quote.id)}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                        title="Eliminar cotización"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

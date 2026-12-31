@@ -62,8 +62,9 @@ export const MobilePaymentModal: React.FC<MobilePaymentModalProps> = ({
   const [amountInput, setAmountInput] = useState<string>(totalUSD.toFixed(2));
   const [currencyMode, setCurrencyMode] = useState<'USD' | 'BS'>('USD');
   const [reference, setReference] = useState<string>('');
+  const [paymentNote, setPaymentNote] = useState<string>('');
   const [isCreditSale, setIsCreditSale] = useState<boolean>(false);
-  const [docFormat, setDocFormat] = useState<'ticket' | 'factura' | 'sin_imprimir'>(
+  const [docFormat, setDocFormat] = useState<'ticket' | 'factura' | 'nota_entrega' | 'sin_imprimir'>(
     config.defaultPrintFormat === 'carta' ? 'factura' : config.defaultPrintFormat === 'sin_imprimir' ? 'sin_imprimir' : 'ticket'
   );
   const [discountUSD, setDiscountUSD] = useState<number>(0);
@@ -169,6 +170,7 @@ export const MobilePaymentModal: React.FC<MobilePaymentModalProps> = ({
       amountUSD: amtUSD,
       amountBS: amtBS,
       reference: reference.trim() || undefined,
+      notes: paymentNote.trim() || undefined,
     };
 
     const nextPayments = [...payments, newPayment];
@@ -184,6 +186,7 @@ export const MobilePaymentModal: React.FC<MobilePaymentModalProps> = ({
     }
 
     setReference('');
+    setPaymentNote('');
   };
 
   const handleRemovePayment = (index: number) => {
@@ -223,7 +226,7 @@ export const MobilePaymentModal: React.FC<MobilePaymentModalProps> = ({
     }
   };
 
-  const handleProcessSale = (forcedFormat?: 'ticket' | 'factura' | 'sin_imprimir') => {
+  const handleProcessSale = (forcedFormat?: 'ticket' | 'factura' | 'nota_entrega' | 'sin_imprimir') => {
     setErrorMessage(null);
     let finalPayments = [...payments];
 
@@ -243,15 +246,21 @@ export const MobilePaymentModal: React.FC<MobilePaymentModalProps> = ({
           amountUSD: Number(amtUSD.toFixed(2)),
           amountBS: Number(amtBS.toFixed(2)),
           reference: reference.trim() || undefined,
+          notes: paymentNote.trim() || undefined,
         },
       ];
     }
 
-    const totalPaid = Number(finalPayments.reduce((acc, p) => acc + p.amountUSD, 0).toFixed(2));
+    const realMoneyPaid = Number(
+      finalPayments
+        .filter((p) => p.method !== 'credito')
+        .reduce((acc, p) => acc + p.amountUSD, 0)
+        .toFixed(2)
+    );
 
-    if (totalPaid < finalTotalUSD && !isCreditSale && (!selectedCustomer || selectedCustomer.isGeneric)) {
+    if (realMoneyPaid < finalTotalUSD - 0.009 && (!selectedCustomer || selectedCustomer.isGeneric)) {
       setErrorMessage(
-        `El monto pagado (${formatUSD(totalPaid)}) no cubre el total de la compra (${formatUSD(finalTotalUSD)}). Para dar crédito, seleccione un cliente registrado.`
+        `El monto pagado (${formatUSD(realMoneyPaid)}) no cubre el total (${formatUSD(finalTotalUSD)}). El crédito solo está disponible para clientes registrados.`
       );
       return;
     }
@@ -259,7 +268,7 @@ export const MobilePaymentModal: React.FC<MobilePaymentModalProps> = ({
     const formatToUse = forcedFormat !== undefined ? forcedFormat : docFormat;
     const completed = completeSale({
       payments: finalPayments,
-      isCredit: isCreditSale || (totalPaid < finalTotalUSD && !selectedCustomer.isGeneric),
+      isCredit: isCreditSale || (realMoneyPaid < finalTotalUSD - 0.009 && !selectedCustomer.isGeneric),
       docType: formatToUse,
       notes: notes.trim() || undefined,
       discountUSD,
@@ -355,39 +364,41 @@ export const MobilePaymentModal: React.FC<MobilePaymentModalProps> = ({
             <div className="bg-white p-2.5 sm:p-3 rounded-2xl border border-slate-200 shadow-2xs space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold text-slate-700">Monto Recibido:</span>
-                <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-300">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCurrencyMode('USD');
-                      const num = parseFloat(amountInput) || 0;
-                      if (currencyMode === 'BS') setAmountInput(toUSD(num, rate).toFixed(2));
-                    }}
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold font-mono transition cursor-pointer ${
-                      currencyMode === 'USD' ? 'bg-[#1e5aa0] text-white' : 'text-slate-600'
-                    }`}
-                  >
-                    $ USD
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCurrencyMode('BS');
-                      const num = parseFloat(amountInput) || 0;
-                      if (currencyMode === 'USD') setAmountInput(toBs(num, rate).toFixed(2));
-                    }}
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold font-mono transition cursor-pointer ${
-                      currencyMode === 'BS' ? 'bg-[#02998a] text-white' : 'text-slate-600'
-                    }`}
-                  >
-                    Bs.
-                  </button>
-                </div>
+                {!isSingleCurrency && (
+                  <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-300">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCurrencyMode('USD');
+                        const num = parseFloat(amountInput) || 0;
+                        if (currencyMode === 'BS') setAmountInput(toUSD(num, rate).toFixed(2));
+                      }}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold font-mono transition cursor-pointer ${
+                        currencyMode === 'USD' ? 'bg-[#1e5aa0] text-white' : 'text-slate-600'
+                      }`}
+                    >
+                      $ USD
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCurrencyMode('BS');
+                        const num = parseFloat(amountInput) || 0;
+                        if (currencyMode === 'USD') setAmountInput(toBs(num, rate).toFixed(2));
+                      }}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold font-mono transition cursor-pointer ${
+                        currencyMode === 'BS' ? 'bg-[#02998a] text-white' : 'text-slate-600'
+                      }`}
+                    >
+                      Bs.
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="relative">
                 <span className="absolute left-3 top-2 font-mono font-bold text-slate-400 text-sm">
-                  {currencyMode === 'USD' ? '$' : 'Bs.'}
+                  {isSingleCurrency ? currencySymbol : currencyMode === 'USD' ? '$' : 'Bs.'}
                 </span>
                 <input
                   type="number"
@@ -401,14 +412,14 @@ export const MobilePaymentModal: React.FC<MobilePaymentModalProps> = ({
 
               {/* Quick cash presets buttons */}
               <div className="grid grid-cols-6 gap-1 pt-0.5">
-                {[1, 5, 10, 20, 50, 100].map((num) => (
+                {(currencyMode === 'BS' && !isSingleCurrency ? [50, 100, 200, 500, 1000, 2000] : [1, 5, 10, 20, 50, 100]).map((num) => (
                   <button
                     key={num}
                     type="button"
                     onClick={() => handleQuickPresetCash(num)}
-                    className="py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg text-[11px] font-mono font-bold text-slate-700 transition active:scale-95 cursor-pointer"
+                    className="py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg text-[10px] font-mono font-bold text-slate-700 transition active:scale-95 cursor-pointer"
                   >
-                    ${num}
+                    {currencyMode === 'BS' && !isSingleCurrency ? `Bs${num}` : `${isSingleCurrency ? currencySymbol : '$'}${num}`}
                   </button>
                 ))}
               </div>
@@ -471,6 +482,9 @@ export const MobilePaymentModal: React.FC<MobilePaymentModalProps> = ({
                           {p.reference && (
                             <span className="text-[10px] text-slate-400 font-mono block">Ref: {p.reference}</span>
                           )}
+                          {p.notes && (
+                            <span className="text-[10px] text-blue-700 italic block">{p.notes}</span>
+                          )}
                         </div>
                         <div className="flex items-center gap-2">
                           <div className="text-right font-mono">
@@ -498,21 +512,35 @@ export const MobilePaymentModal: React.FC<MobilePaymentModalProps> = ({
                 </div>
               )}
 
-              {/* Reference for digital methods */}
-              {['pago_movil', 'punto_venta', 'zelle', 'biopago'].includes(selectedMethod) && (
-                <div>
+              {/* Reference & optional note for payment line */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {['pago_movil', 'punto_venta', 'zelle', 'biopago'].includes(selectedMethod) && (
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-700 mb-0.5">
+                      Referencia Bancaria:
+                    </label>
+                    <input
+                      type="text"
+                      value={reference}
+                      onChange={(e) => setReference(e.target.value)}
+                      placeholder="Ej. 129034"
+                      className="w-full p-1.5 bg-white border border-slate-300 rounded-xl font-mono text-xs text-slate-900 outline-none focus:border-[#1e5aa0]"
+                    />
+                  </div>
+                )}
+                <div className={['pago_movil', 'punto_venta', 'zelle', 'biopago'].includes(selectedMethod) ? '' : 'sm:col-span-2'}>
                   <label className="block text-[10px] font-bold text-slate-700 mb-0.5">
-                    Número de Referencia / Comprobante Bancario:
+                    Nota del Pago (Opcional):
                   </label>
                   <input
                     type="text"
-                    value={reference}
-                    onChange={(e) => setReference(e.target.value)}
-                    placeholder="Ej. 129034"
-                    className="w-full p-1.5 bg-white border border-slate-300 rounded-xl font-mono text-xs text-slate-900 outline-none focus:border-[#1e5aa0]"
+                    value={paymentNote}
+                    onChange={(e) => setPaymentNote(e.target.value)}
+                    placeholder="Ej. Billete serial / Banco..."
+                    className="w-full p-1.5 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 outline-none focus:border-[#1e5aa0]"
                   />
                 </div>
-              )}
+              </div>
 
               {/* Change / Vuelto Card */}
               <div className="bg-white border-2 border-emerald-500 rounded-2xl p-2.5 flex items-center justify-between shadow-xs">
@@ -550,25 +578,35 @@ export const MobilePaymentModal: React.FC<MobilePaymentModalProps> = ({
                 <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                   Procesar Transacción:
                 </span>
-                <div className="grid grid-cols-3 gap-1.5 text-xs font-bold">
+                <div className="grid grid-cols-4 gap-1.5 text-[11px] font-bold">
                   <button
                     type="button"
                     onClick={() => handleProcessSale('sin_imprimir')}
                     className="py-2.5 px-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl flex items-center justify-center gap-1 shadow-xs transition active:scale-95 cursor-pointer text-center"
-                    title="Cobrar inmediatamente sin imprimir recibo en papel"
+                    title="Cobrar inmediatamente sin imprimir recibo"
                   >
-                    <CheckCircle className="w-3.5 h-3.5 text-emerald-200" />
-                    <span className="truncate text-[11px]">Sin Imprimir</span>
+                    <CheckCircle className="w-3.5 h-3.5 text-emerald-200 flex-shrink-0" />
+                    <span className="truncate">Sin Imp.</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => handleProcessSale('ticket')}
                     className="py-2.5 px-1 bg-[#1e5aa0] hover:bg-blue-800 text-white rounded-xl flex items-center justify-center gap-1 shadow-xs transition active:scale-95 cursor-pointer text-center"
-                    title="Cobrar e imprimir ticket térmico (80mm)"
+                    title="Cobrar e imprimir ticket térmico"
                   >
-                    <Printer className="w-3.5 h-3.5 text-amber-300" />
-                    <span className="truncate text-[11px]">Con Ticket</span>
+                    <Printer className="w-3.5 h-3.5 text-amber-300 flex-shrink-0" />
+                    <span className="truncate">Ticket</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleProcessSale('nota_entrega')}
+                    className="py-2.5 px-1 bg-[#02998a] hover:bg-teal-700 text-white rounded-xl flex items-center justify-center gap-1 shadow-xs transition active:scale-95 cursor-pointer text-center"
+                    title="Cobrar con Nota de Entrega"
+                  >
+                    <Receipt className="w-3.5 h-3.5 text-teal-100 flex-shrink-0" />
+                    <span className="truncate">Nota Ent.</span>
                   </button>
 
                   <button
@@ -577,8 +615,8 @@ export const MobilePaymentModal: React.FC<MobilePaymentModalProps> = ({
                     className="py-2.5 px-1 bg-slate-800 hover:bg-slate-900 text-white rounded-xl flex items-center justify-center gap-1 shadow-xs transition active:scale-95 cursor-pointer text-center"
                     title="Cobrar e imprimir factura tamaño carta"
                   >
-                    <FileText className="w-3.5 h-3.5 text-teal-300" />
-                    <span className="truncate text-[11px]">Factura Carta</span>
+                    <FileText className="w-3.5 h-3.5 text-teal-300 flex-shrink-0" />
+                    <span className="truncate">Factura</span>
                   </button>
                 </div>
               </div>
@@ -589,35 +627,41 @@ export const MobilePaymentModal: React.FC<MobilePaymentModalProps> = ({
         {/* Footer Actions for Portrait mode */}
         {!isLandscape && (
           <div className="p-3 sm:p-4 bg-slate-100 border-t border-slate-300 space-y-2">
-            <div className="grid grid-cols-3 gap-1.5 text-xs font-bold">
+            <div className="grid grid-cols-4 gap-1.5 text-[11px] font-bold">
               <button
                 type="button"
                 onClick={() => handleProcessSale('sin_imprimir')}
-                className="py-2.5 px-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl flex items-center justify-center gap-1 shadow-xs transition active:scale-95 cursor-pointer text-center"
-                title="Cobrar inmediatamente sin imprimir recibo en papel"
+                className="py-2.5 px-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl flex flex-col items-center justify-center gap-0.5 shadow-xs transition active:scale-95 cursor-pointer text-center"
               >
                 <CheckCircle className="w-4 h-4 text-emerald-200" />
-                <span className="truncate">Sin Imprimir</span>
+                <span className="truncate">Sin Imp.</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleProcessSale('ticket')}
-                className="py-2.5 px-2 bg-[#1e5aa0] hover:bg-blue-800 text-white rounded-xl flex items-center justify-center gap-1 shadow-xs transition active:scale-95 cursor-pointer text-center"
-                title="Cobrar e imprimir ticket térmico (80mm)"
+                className="py-2.5 px-1 bg-[#1e5aa0] hover:bg-blue-800 text-white rounded-xl flex flex-col items-center justify-center gap-0.5 shadow-xs transition active:scale-95 cursor-pointer text-center"
               >
                 <Printer className="w-4 h-4 text-amber-300" />
-                <span className="truncate">Con Ticket</span>
+                <span className="truncate">Ticket</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleProcessSale('nota_entrega')}
+                className="py-2.5 px-1 bg-[#02998a] hover:bg-teal-700 text-white rounded-xl flex flex-col items-center justify-center gap-0.5 shadow-xs transition active:scale-95 cursor-pointer text-center"
+              >
+                <Receipt className="w-4 h-4 text-teal-100" />
+                <span className="truncate">Nota Ent.</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleProcessSale('factura')}
-                className="py-2.5 px-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl flex items-center justify-center gap-1 shadow-xs transition active:scale-95 cursor-pointer text-center"
-                title="Cobrar e imprimir factura tamaño carta"
+                className="py-2.5 px-1 bg-slate-800 hover:bg-slate-900 text-white rounded-xl flex flex-col items-center justify-center gap-0.5 shadow-xs transition active:scale-95 cursor-pointer text-center"
               >
                 <FileText className="w-4 h-4 text-teal-300" />
-                <span className="truncate">Factura Carta</span>
+                <span className="truncate">Factura</span>
               </button>
             </div>
           </div>

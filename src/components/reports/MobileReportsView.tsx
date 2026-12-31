@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Sale } from '../../types';
-import { formatBS, formatUSD, formatDateTime, formatDate, toBs } from '../../utils/formatters';
+import { formatBS, formatUSD, formatDateTime, toBs, openExternalUrl } from '../../utils/formatters';
 import { MobileSaleReturnModal } from '../inventory/MobileSaleReturnModal';
 
 export const MobileReportsView: React.FC = () => {
@@ -31,22 +31,23 @@ export const MobileReportsView: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [period, setPeriod] = useState<'today' | '7days' | 'month' | 'all'>('today');
   const [returnSale, setReturnSale] = useState<Sale | null>(null);
+  const [confirmVoidSaleId, setConfirmVoidSaleId] = useState<string | null>(null);
 
   const filterDateRange = useMemo(() => {
     const now = new Date();
+    const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
     if (period === 'today') {
       const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
-      const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-      return { start, end };
+      return { start, end: endOfToday };
     }
     if (period === '7days') {
-      return { start: new Date(now.getTime() - 7 * 86400000), end: now };
+      return { start: new Date(now.getTime() - 7 * 86400000), end: endOfToday };
     }
     if (period === 'month') {
       const start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
-      return { start, end: now };
+      return { start, end: endOfToday };
     }
-    return { start: new Date(2000, 0, 1), end: now };
+    return { start: new Date(2000, 0, 1), end: endOfToday };
   }, [period]);
 
   const filteredSales = useMemo(() => {
@@ -101,7 +102,7 @@ export const MobileReportsView: React.FC = () => {
       `_¡Gracias por su compra!_`;
 
     const encoded = encodeURIComponent(text);
-    window.open(`https://api.whatsapp.com/send?text=${encoded}`, '_blank');
+    openExternalUrl(`https://api.whatsapp.com/send?text=${encoded}`);
   };
 
   const handleShareEmail = (sale: Sale) => {
@@ -128,9 +129,8 @@ export const MobileReportsView: React.FC = () => {
   };
 
   const handleVoidSale = (sale: Sale) => {
-    if (confirm(`¿Anular la factura ${sale.invoiceNumber}? Esta acción reintegrará las existencias al inventario.`)) {
-      voidSale(sale.id);
-    }
+    voidSale(sale.id);
+    setConfirmVoidSaleId(null);
   };
 
   return (
@@ -142,11 +142,8 @@ export const MobileReportsView: React.FC = () => {
             <BarChart3 className="w-6 h-6" />
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight flex items-center gap-2 flex-wrap">
-              <span>Ventas y Facturas</span>
-              <span className="text-[10px] bg-blue-100 text-[#1e5aa0] font-bold px-2 py-0.5 rounded-full border border-blue-200 hidden sm:inline-flex shrink-0">
-                F6
-              </span>
+            <h1 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
+              Ventas y Facturas
             </h1>
             <p className="text-xs text-slate-500 font-medium leading-relaxed mt-0.5">
               Historial de ventas, reimpresión, comprobantes WhatsApp y devoluciones
@@ -278,6 +275,11 @@ export const MobileReportsView: React.FC = () => {
                     <div className="text-[10px] font-mono font-bold text-amber-700">
                       {formatBS(sale.totalBS)}
                     </div>
+                    {!isVoid && sale.isCredit && sale.dueAmountUSD > 0.009 && (
+                      <div className="text-[9px] font-mono font-bold text-rose-600">
+                        Debe: {formatUSD(sale.dueAmountUSD)}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -287,7 +289,7 @@ export const MobileReportsView: React.FC = () => {
                 </div>
 
                 {/* Actions bottom row */}
-                <div className="no-print flex items-center justify-between pt-2 border-t border-slate-100 gap-2">
+                <div className="no-print flex items-center justify-between pt-2 border-t border-slate-100 gap-2 flex-wrap">
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
@@ -298,10 +300,19 @@ export const MobileReportsView: React.FC = () => {
                       <Printer className="w-3.5 h-3.5" />
                       <span>{sale.docType === 'factura' ? 'Factura' : 'Ticket'}</span>
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleShareWhatsApp(sale)}
+                      className="p-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-xl border border-emerald-200 transition active:scale-95 cursor-pointer"
+                      title="Compartir comprobante por WhatsApp"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    {!isVoid && (
+                    {!isVoid && confirmVoidSaleId !== sale.id && (
                       <button
                         type="button"
                         onClick={() => setReturnSale(sale)}
@@ -313,16 +324,34 @@ export const MobileReportsView: React.FC = () => {
                       </button>
                     )}
 
-                    {!isVoid && (
+                    {!isVoid && (confirmVoidSaleId === sale.id ? (
+                      <div className="flex items-center gap-1 bg-rose-50 border border-rose-200 rounded-xl px-2 py-1">
+                        <span className="text-[10px] font-bold text-rose-700">¿Anular?</span>
+                        <button
+                          type="button"
+                          onClick={() => handleVoidSale(sale)}
+                          className="px-2 py-0.5 bg-rose-600 text-white rounded-lg text-[10px] font-bold"
+                        >
+                          Sí
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmVoidSaleId(null)}
+                          className="px-2 py-0.5 bg-white border border-slate-300 text-slate-700 rounded-lg text-[10px] font-bold"
+                        >
+                          No
+                        </button>
+                      </div>
+                    ) : (
                       <button
                         type="button"
-                        onClick={() => handleVoidSale(sale)}
+                        onClick={() => setConfirmVoidSaleId(sale.id)}
                         className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 active:scale-90 rounded-lg transition cursor-pointer"
                         title="Anular factura"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
-                    )}
+                    ))}
                   </div>
                 </div>
               </div>

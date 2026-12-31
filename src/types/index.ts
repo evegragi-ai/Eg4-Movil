@@ -1,3 +1,8 @@
+export interface ProductComponent {
+  productId: string;
+  quantity: number;
+}
+
 export interface Product {
   id: string;
   code: string;
@@ -10,6 +15,9 @@ export interface Product {
   stock: number;
   minStock: number;
   unit: string;
+  allowWeighGrams?: boolean;
+  isComposite?: boolean;
+  components?: ProductComponent[];
   imageUrl?: string;
   description?: string;
   createdAt: string;
@@ -34,6 +42,8 @@ export interface CartItem {
   product: Product;
   quantity: number;
   priceUSD: number;
+  selectedPriceType?: 'price1' | 'price2';
+  discountPercent?: number;
 }
 
 export interface PaymentEntry {
@@ -41,6 +51,7 @@ export interface PaymentEntry {
   amountUSD: number;
   amountBS: number;
   reference?: string;
+  notes?: string;
   voucherImage?: string; // foto/captura del comprobante
 }
 
@@ -53,6 +64,8 @@ export interface SaleItem {
   costUSD: number;
   subtotalUSD: number;
   unit: string;
+  isComposite?: boolean;
+  components?: ProductComponent[];
 }
 
 export interface Sale {
@@ -219,12 +232,14 @@ export interface SaleReturnItem {
   priceUSD: number;
   subtotalUSD: number;
   unit: string;
+  isComposite?: boolean;
+  components?: ProductComponent[];
 }
 
 export interface SaleReturn {
   id: string;
   returnNumber: string;
-  type: 'devolucion_cliente' | 'devolucion_proveedor';
+  type: 'devolucion_cliente' | 'devolucion_proveedor' | 'cambio_mercancia';
   saleId?: string;
   invoiceNumber?: string;
   customerId?: string;
@@ -301,7 +316,7 @@ export interface Loan {
   interestRatePercent?: number;
   remainingAmountUSD: number;
   remainingAmountBS: number;
-  status: 'activo' | 'liquidado';
+  status: 'activo' | 'liquidado' | 'vencido';
   exchangeRate: number;
   notes?: string;
   createdAt: string;
@@ -372,7 +387,7 @@ export interface AppConfig {
   defaultPrintFormat: 'ticket' | 'carta' | 'sin_imprimir';
   autoPrintReceipt?: boolean;
   exchangeRate: number;
-  rateSource: 'manual' | 'bcv';
+  rateSource: 'manual' | 'bcv' | 'paralelo';
   rateLastUpdated: string;
   tax1: TaxConfig;
   tax2: TaxConfig;
@@ -381,6 +396,13 @@ export interface AppConfig {
   nextInvoiceNumber: number;
   nextQuoteNumber: number;
   nextDocNumber?: number;
+  nextPurchaseNumber?: number;
+  nextReturnNumber?: number;
+  nextExpenseNumber?: number;
+  nextIncomeNumber?: number;
+  nextLoanNumber?: number;
+  nextHoldNumber?: number;
+  customCategories?: string[];
   currencySymbolUSD: string;
   currencySymbolBS: string;
   currencyMode: 'dual' | 'single';
@@ -388,4 +410,87 @@ export interface AppConfig {
   singleCurrencySymbol?: string;
   singleCurrencyName?: string;
   paymentMethods: PaymentMethodConfig[];
+}
+
+export interface OnHoldTicket {
+  id: string;
+  code: string; // ESP-001
+  createdAt: string;
+  note?: string;
+  customerId: string;
+  customerName: string;
+  items: CartItem[];
+  discountUSD: number;
+  applyTax1: boolean;
+  applyTax2: boolean;
+  totalUSD: number;
+  totalBS: number;
+  cashierName: string;
+}
+
+export interface Supplier {
+  id: string;
+  rif: string;
+  name: string;
+  contactName?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  notes?: string;
+  currentPayableUSD: number;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface PurchaseItem {
+  productId: string;
+  productCode: string;
+  productName: string;
+  quantity: number;
+  unitCostUSD: number;
+  previousCostUSD?: number;
+  subtotalUSD: number;
+  unit: string;
+  updatePrice1USD?: number;
+  updatePrice2USD?: number;
+}
+
+export interface Purchase {
+  id: string;
+  purchaseNumber: string; // COM-00001
+  supplierInvoiceNumber?: string;
+  supplierId: string;
+  supplierName: string;
+  supplierRif?: string;
+  date: string;
+  items: PurchaseItem[];
+  subtotalUSD: number;
+  taxUSD: number;
+  totalUSD: number;
+  totalBS: number;
+  exchangeRate: number;
+  paymentStatus: 'pagada' | 'credito_pendiente' | 'anulada';
+  paidAmountUSD: number;
+  dueAmountUSD: number;
+  paymentMethod?: string;
+  paymentReference?: string;
+  expenseId?: string; // GAS- vinculado si se registró egreso automático
+  notes?: string;
+  cashierName: string;
+  createdAt: string;
+}
+
+export interface SupplierPayment {
+  id: string;
+  supplierId: string;
+  purchaseId?: string;
+  date: string;
+  amountUSD: number;
+  amountBS: number;
+  exchangeRate: number;
+  paymentMethod: string;
+  reference?: string;
+  notes?: string;
+  expenseId?: string;
+  cashierName: string;
 }

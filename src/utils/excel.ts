@@ -186,11 +186,21 @@ export const importInventoryFromExcel = async (
 
           const parseNum = (val: any, fallback = 0) => {
             if (val === null || val === undefined || val === '') return fallback;
-            if (typeof val === 'number') return isNaN(val) ? fallback : val;
-            const clean = String(val).replace(/\$/g, '').replace(/Bs\.?/g, '').trim();
-            const normalized = clean.includes(',') && !clean.includes('.') ? clean.replace(',', '.') : clean.replace(/,/g, '');
+            if (typeof val === 'number') return Number.isFinite(val) ? val : fallback;
+            const clean = String(val).replace(/\$/g, '').replace(/Bs\.?/gi, '').replace(/\s+/g, '').trim();
+            if (!clean) return fallback;
+            const lastComma = clean.lastIndexOf(',');
+            const lastDot = clean.lastIndexOf('.');
+            let normalized = clean;
+            if (lastComma > -1 && lastDot > -1) {
+              normalized = lastComma > lastDot
+                ? clean.replace(/\./g, '').replace(',', '.')
+                : clean.replace(/,/g, '');
+            } else if (lastComma > -1) {
+              normalized = clean.replace(',', '.');
+            }
             const parsed = parseFloat(normalized);
-            return isNaN(parsed) ? fallback : parsed;
+            return Number.isFinite(parsed) ? parsed : fallback;
           };
 
           const costUSD = parseNum(getVal('Costo USD', 'Costo', 'Cost', 'Precio Compra'), 0);

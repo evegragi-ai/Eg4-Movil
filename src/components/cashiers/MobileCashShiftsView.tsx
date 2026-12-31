@@ -77,11 +77,8 @@ export const MobileCashShiftsView: React.FC<MobileCashShiftsViewProps> = ({ onPr
             <Receipt className="w-6 h-6" />
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight flex items-center gap-2 flex-wrap">
-              <span>Arqueo y Cierre de Caja</span>
-              <span className="text-[10px] bg-blue-100 text-[#1e5aa0] font-bold px-2 py-0.5 rounded-full border border-blue-200 hidden sm:inline-flex shrink-0">
-                F5
-              </span>
+            <h1 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
+              Arqueo y Cierre de Caja
             </h1>
             <p className="text-xs text-slate-500 font-medium leading-relaxed mt-0.5">
               Control de turnos, fondos en gaveta, arqueo parcial (Corte X) y cierre definitivo (Corte Z)
@@ -155,7 +152,9 @@ export const MobileCashShiftsView: React.FC<MobileCashShiftsViewProps> = ({ onPr
               <div className="text-base sm:text-lg font-black font-mono text-emerald-700 mt-0.5 truncate">
                 {formatUSD(currentShift.expectedUSD.efectivo)}
               </div>
-              <span className="text-[10px] text-emerald-600 font-medium truncate block">Inicial + Ventas en $</span>
+              <span className="text-[10px] text-emerald-700 font-mono font-bold truncate block">
+                Zelle: {formatUSD(currentShift.expectedUSD.zelle || 0)}
+              </span>
             </div>
 
             <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-2.5 sm:p-3 min-w-0 overflow-hidden">
@@ -165,16 +164,19 @@ export const MobileCashShiftsView: React.FC<MobileCashShiftsViewProps> = ({ onPr
               <div className="text-base sm:text-lg font-black font-mono text-amber-800 mt-0.5 truncate">
                 {formatBS(currentShift.expectedBS.efectivo)}
               </div>
-              <span className="text-[10px] text-amber-700 font-medium truncate block">Inicial + Ventas en Bs.</span>
+              <span className="text-[10px] text-amber-700 font-medium truncate block">
+                Ventas en turno: <strong>{currentShift.salesCount || 0}</strong>
+              </span>
             </div>
 
             <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-2.5 sm:p-3 min-w-0 overflow-hidden">
               <span className="text-[10px] text-[#1e5aa0] font-bold uppercase tracking-wider block truncate">
-                Cobros Digitales
+                Cobros Digitales (Bs.)
               </span>
-              <div className="space-y-0.5 font-mono text-[11px] text-slate-700 mt-0.5 truncate">
+              <div className="space-y-0.5 font-mono text-[10px] text-slate-700 mt-0.5 truncate">
                 <div className="truncate">PM: <strong>{formatBS(currentShift.expectedBS.pagoMovil)}</strong></div>
                 <div className="truncate">PV: <strong>{formatBS(currentShift.expectedBS.puntoVenta)}</strong></div>
+                <div className="truncate">BioPago: <strong>{formatBS(currentShift.expectedBS.biopago || 0)}</strong></div>
               </div>
             </div>
           </div>
@@ -203,11 +205,7 @@ export const MobileCashShiftsView: React.FC<MobileCashShiftsViewProps> = ({ onPr
                     min="0"
                     required
                     value={initialUSD}
-                    onChange={(e) => {
-                      setInitialUSD(e.target.value);
-                      const n = parseFloat(e.target.value);
-                      if (!isNaN(n)) setInitialBS(toBs(n, config.exchangeRate).toFixed(2));
-                    }}
+                    onChange={(e) => setInitialUSD(e.target.value)}
                     className="w-full pl-7 pr-2 py-1.5 bg-slate-50 border border-slate-300 rounded-xl font-mono font-bold text-xs"
                   />
                 </div>
@@ -305,9 +303,9 @@ export const MobileCashShiftsView: React.FC<MobileCashShiftsViewProps> = ({ onPr
                   </div>
                   {isClosed && shift.differenceUSD !== undefined && (
                     <div>
-                      <span className="text-[9px] text-slate-400 font-sans block">Diferencia $:</span>
+                      <span className="text-[9px] text-slate-400 font-sans block">Diferencia $ / Bs.:</span>
                       <span
-                        className={`font-bold ${
+                        className={`font-bold block ${
                           shift.differenceUSD < 0
                             ? 'text-rose-600'
                             : shift.differenceUSD > 0
@@ -315,8 +313,21 @@ export const MobileCashShiftsView: React.FC<MobileCashShiftsViewProps> = ({ onPr
                             : 'text-slate-600'
                         }`}
                       >
-                        {shift.differenceUSD === 0 ? '✓ Cuadrado' : `${shift.differenceUSD < 0 ? 'Faltan' : 'Sobran'} ${formatUSD(Math.abs(shift.differenceUSD))}`}
+                        {shift.differenceUSD === 0 ? '✓ $ Cuadrado' : `${shift.differenceUSD < 0 ? 'Faltan' : 'Sobran'} ${formatUSD(Math.abs(shift.differenceUSD))}`}
                       </span>
+                      {shift.differenceBS !== undefined && (
+                        <span
+                          className={`text-[10px] font-bold block ${
+                            shift.differenceBS < 0
+                              ? 'text-rose-600'
+                              : shift.differenceBS > 0
+                              ? 'text-emerald-700'
+                              : 'text-slate-500'
+                          }`}
+                        >
+                          {shift.differenceBS === 0 ? '✓ Bs. Cuadrado' : `${shift.differenceBS < 0 ? 'Faltan' : 'Sobran'} ${formatBS(Math.abs(shift.differenceBS))}`}
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>

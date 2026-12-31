@@ -16,8 +16,9 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Sale, Quote, CashShift } from '../../types';
-import { formatBS, formatUSD, formatDateTime, formatDate, toBs } from '../../utils/formatters';
+import { formatBS, formatUSD, formatDateTime, formatDate, toBs, openExternalUrl } from '../../utils/formatters';
 import { buildDocumentPdf, downloadPdfBlob, sharePdfFile, DocumentPdfData } from '../../utils/pdfGenerator';
+import { printHtmlInIsolatedIframe } from '../../utils/thermalPrint';
 
 interface MobilePrintDocumentModalProps {
   sale?: Sale | null;
@@ -230,6 +231,13 @@ export const MobilePrintDocumentModal: React.FC<MobilePrintDocumentModalProps> =
   };
 
   const handlePrint = () => {
+    if (printAreaRef.current) {
+      printHtmlInIsolatedIframe(printAreaRef.current, {
+        paperWidth: format === 'carta' ? 'carta' : ticketWidth,
+        title: `${title} - ${docNumber}`,
+      });
+      return;
+    }
     window.print();
   };
 
@@ -255,7 +263,7 @@ export const MobilePrintDocumentModal: React.FC<MobilePrintDocumentModalProps> =
   const handleShareWhatsApp = () => {
     const text = generateDocumentText();
     const encoded = encodeURIComponent(text);
-    window.open(`https://api.whatsapp.com/send?text=${encoded}`, '_blank');
+    openExternalUrl(`https://api.whatsapp.com/send?text=${encoded}`);
   };
 
   const handleShareEmail = () => {
@@ -561,9 +569,15 @@ export const MobilePrintDocumentModal: React.FC<MobilePrintDocumentModalProps> =
                           <span className="font-mono font-bold">{formatBS(shift.countedBS || 0)}</span>
                         </div>
                         <div className="flex justify-between font-bold pt-1 border-t border-emerald-200 text-xs">
-                          <span>DIFERENCIA:</span>
-                          <span className={shift.differenceUSD === 0 ? 'text-emerald-700' : 'text-rose-700 font-black'}>
-                            {shift.differenceUSD === 0 ? 'Caja Cuadrada (0.00)' : formatUSD(shift.differenceUSD || 0)}
+                          <span>DIFERENCIA ($):</span>
+                          <span className={Math.abs(shift.differenceUSD || 0) < 0.005 ? 'text-emerald-700' : 'text-rose-700 font-black'}>
+                            {Math.abs(shift.differenceUSD || 0) < 0.005 ? 'Cuadrada (0.00)' : formatUSD(shift.differenceUSD || 0)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between font-bold text-xs">
+                          <span>DIFERENCIA (Bs.):</span>
+                          <span className={Math.abs(shift.differenceBS || 0) < 0.01 ? 'text-emerald-700' : 'text-rose-700 font-black'}>
+                            {Math.abs(shift.differenceBS || 0) < 0.01 ? 'Cuadrada (0.00)' : formatBS(shift.differenceBS || 0)}
                           </span>
                         </div>
                       </div>
@@ -834,9 +848,15 @@ export const MobilePrintDocumentModal: React.FC<MobilePrintDocumentModalProps> =
                           <span className="font-mono font-bold">{formatBS(shift.countedBS || 0)}</span>
                         </div>
                         <div className="flex justify-between py-1 border-t border-emerald-200 font-bold text-sm">
-                          <span>Diferencia de Caja:</span>
-                          <span className={shift.differenceUSD === 0 ? 'text-emerald-700' : 'text-rose-700 font-black'}>
-                            {shift.differenceUSD === 0 ? 'Caja Cuadrada Exacta (0.00)' : formatUSD(shift.differenceUSD || 0)}
+                          <span>Diferencia de Caja ($):</span>
+                          <span className={Math.abs(shift.differenceUSD || 0) < 0.005 ? 'text-emerald-700' : 'text-rose-700 font-black'}>
+                            {Math.abs(shift.differenceUSD || 0) < 0.005 ? 'Caja Cuadrada Exacta (0.00)' : formatUSD(shift.differenceUSD || 0)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between py-0.5 font-bold text-sm">
+                          <span>Diferencia de Caja (Bs.):</span>
+                          <span className={Math.abs(shift.differenceBS || 0) < 0.01 ? 'text-emerald-700' : 'text-rose-700 font-black'}>
+                            {Math.abs(shift.differenceBS || 0) < 0.01 ? 'Caja Cuadrada Exacta (0.00)' : formatBS(shift.differenceBS || 0)}
                           </span>
                         </div>
                       </div>

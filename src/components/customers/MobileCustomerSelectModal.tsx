@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { User, UserPlus, Search, X, Check, Phone, MapPin } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { User, UserPlus, Search, X, Check, Edit2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Customer } from '../../types';
 import { formatUSD } from '../../utils/formatters';
@@ -13,9 +13,10 @@ export const MobileCustomerSelectModal: React.FC<MobileCustomerSelectModalProps>
   isOpen,
   onClose,
 }) => {
-  const { customers, selectedCustomer, setSelectedCustomer, addCustomer } = useApp();
+  const { customers, selectedCustomer, setSelectedCustomer, addCustomer, updateCustomer } = useApp();
   const [searchTerm, setSearchTerm] = useState('');
-  const [isCreating, setIsCreating] = useState(false);
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
 
   const [docType, setDocType] = useState('V');
   const [docNumber, setDocNumber] = useState('');
@@ -25,7 +26,40 @@ export const MobileCustomerSelectModal: React.FC<MobileCustomerSelectModalProps>
   const [address, setAddress] = useState('');
   const [creditLimitUSD, setCreditLimitUSD] = useState('0');
 
+  useEffect(() => {
+    if (!isOpen) {
+      setIsFormOpen(false);
+      setEditingCustomer(null);
+      setSearchTerm('');
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
+
+  const openCreateForm = () => {
+    setEditingCustomer(null);
+    setDocType('V');
+    setDocNumber('');
+    setName('');
+    setPhone('');
+    setEmail('');
+    setAddress('');
+    setCreditLimitUSD('0');
+    setIsFormOpen(true);
+  };
+
+  const openEditForm = (cust: Customer, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setEditingCustomer(cust);
+    setDocType(cust.docType || 'V');
+    setDocNumber(cust.docNumber || '');
+    setName(cust.name || '');
+    setPhone(cust.phone || '');
+    setEmail(cust.email || '');
+    setAddress(cust.address || '');
+    setCreditLimitUSD(String(cust.creditLimitUSD ?? 0));
+    setIsFormOpen(true);
+  };
 
   const filteredCustomers = customers.filter((c) => {
     const term = searchTerm.toLowerCase();
@@ -36,23 +70,34 @@ export const MobileCustomerSelectModal: React.FC<MobileCustomerSelectModalProps>
     );
   });
 
-  const handleCreateCustomer = (e: React.FormEvent) => {
+  const handleSaveCustomer = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !docNumber.trim()) return;
 
-    const newCust = addCustomer({
+    const payload = {
       docType,
       docNumber: docNumber.trim(),
       name: name.trim(),
       phone: phone.trim() || undefined,
       email: email.trim() || undefined,
       address: address.trim() || undefined,
-      creditLimitUSD: parseFloat(creditLimitUSD) || 0,
+      creditLimitUSD: Math.max(0, Number((parseFloat(creditLimitUSD) || 0).toFixed(2))),
+    };
+
+    if (editingCustomer) {
+      updateCustomer(editingCustomer.id, payload);
+      setIsFormOpen(false);
+      setEditingCustomer(null);
+      return;
+    }
+
+    const newCust = addCustomer({
+      ...payload,
       isGeneric: false,
     });
 
     setSelectedCustomer(newCust);
-    setIsCreating(false);
+    setIsFormOpen(false);
     onClose();
   };
 
@@ -69,12 +114,17 @@ export const MobileCustomerSelectModal: React.FC<MobileCustomerSelectModalProps>
           <div className="flex items-center gap-2">
             <User className="w-5 h-5 text-amber-300" />
             <h3 className="font-bold text-sm sm:text-base">
-              {isCreating ? 'Registrar Nuevo Cliente' : 'Seleccionar Cliente para la Venta'}
+              {isFormOpen
+                ? editingCustomer
+                  ? 'Editar Datos del Cliente'
+                  : 'Registrar Nuevo Cliente'
+                : 'Seleccionar Cliente para la Venta'}
             </h3>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="w-7 h-7 bg-white/20 hover:bg-white/30 rounded-lg text-white flex items-center justify-center font-bold text-xs"
+            className="w-7 h-7 bg-white/20 hover:bg-white/30 rounded-lg text-white flex items-center justify-center font-bold text-xs cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -82,8 +132,8 @@ export const MobileCustomerSelectModal: React.FC<MobileCustomerSelectModalProps>
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-4 bg-slate-50">
-          {isCreating ? (
-            <form onSubmit={handleCreateCustomer} className="space-y-3.5 bg-white p-4 rounded-xl border border-slate-300 shadow-xs">
+          {isFormOpen ? (
+            <form onSubmit={handleSaveCustomer} className="space-y-3.5 bg-white p-4 rounded-xl border border-slate-300 shadow-xs">
               <div className="grid grid-cols-3 gap-2">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Tipo Doc.</label>
@@ -150,6 +200,17 @@ export const MobileCustomerSelectModal: React.FC<MobileCustomerSelectModalProps>
               </div>
 
               <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Correo Electrónico</label>
+                <input
+                  type="email"
+                  placeholder="cliente@correo.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 outline-none focus:border-[#02998a]"
+                />
+              </div>
+
+              <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Dirección Fiscal / Entrega</label>
                 <input
                   type="text"
@@ -163,16 +224,19 @@ export const MobileCustomerSelectModal: React.FC<MobileCustomerSelectModalProps>
               <div className="pt-2 flex items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setIsCreating(false)}
-                  className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-xs font-semibold"
+                  onClick={() => {
+                    setIsFormOpen(false);
+                    setEditingCustomer(null);
+                  }}
+                  className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-[#02998a] hover:bg-[#008779] text-white rounded-xl text-xs font-bold shadow-xs active:scale-95"
+                  className="px-5 py-2 bg-[#02998a] hover:bg-[#008779] text-white rounded-xl text-xs font-bold shadow-xs active:scale-95 cursor-pointer"
                 >
-                  Guardar y Seleccionar
+                  {editingCustomer ? 'Guardar Cambios' : 'Guardar y Seleccionar'}
                 </button>
               </div>
             </form>
@@ -192,8 +256,8 @@ export const MobileCustomerSelectModal: React.FC<MobileCustomerSelectModalProps>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setIsCreating(true)}
-                  className="px-3.5 py-2 bg-[#02998a] hover:bg-[#008779] text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition flex-shrink-0 shadow-xs active:scale-95"
+                  onClick={openCreateForm}
+                  className="px-3.5 py-2 bg-[#02998a] hover:bg-[#008779] text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition flex-shrink-0 shadow-xs active:scale-95 cursor-pointer"
                 >
                   <UserPlus className="w-4 h-4" />
                   <span>Nuevo</span>
@@ -208,22 +272,22 @@ export const MobileCustomerSelectModal: React.FC<MobileCustomerSelectModalProps>
                     <div
                       key={c.id}
                       onClick={() => handleSelectCustomer(c)}
-                      className={`p-3 rounded-xl border cursor-pointer transition flex items-center justify-between ${
+                      className={`p-3 rounded-xl border cursor-pointer transition flex items-center justify-between gap-2 ${
                         isSelected
                           ? 'bg-teal-50 border-[#02998a] text-[#02998a] font-bold shadow-xs'
                           : 'bg-white border-slate-200 hover:border-[#1e5aa0] hover:bg-slate-50 text-slate-800'
                       }`}
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
                           <span className="font-bold text-xs truncate">{c.name}</span>
                           {c.isGeneric && (
-                            <span className="text-[9px] bg-slate-200 text-slate-700 px-1.5 py-0.2 rounded font-semibold border border-slate-300">
+                            <span className="text-[9px] bg-slate-200 text-slate-700 px-1.5 py-0.2 rounded font-semibold border border-slate-300 shrink-0">
                               Público
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-3 text-[11px] text-slate-500 font-mono mt-0.5">
+                        <div className="flex items-center gap-3 text-[11px] text-slate-500 font-mono mt-0.5 truncate">
                           <span>
                             {c.docType}-{c.docNumber}
                           </span>
@@ -240,6 +304,15 @@ export const MobileCustomerSelectModal: React.FC<MobileCustomerSelectModalProps>
                             </span>
                           </div>
                         )}
+                        <button
+                          type="button"
+                          onClick={(e) => openEditForm(c, e)}
+                          className="p-1.5 bg-slate-100 hover:bg-blue-100 text-[#1e5aa0] rounded-lg transition cursor-pointer"
+                          title="Editar datos del cliente"
+                          aria-label={`Editar ${c.name}`}
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
                         {isSelected && (
                           <div className="w-6 h-6 rounded-full bg-[#02998a] text-white flex items-center justify-center font-bold text-xs">
                             <Check className="w-3.5 h-3.5" />

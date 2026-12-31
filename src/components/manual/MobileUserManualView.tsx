@@ -14,18 +14,18 @@ import {
   ChevronDown,
   ChevronUp,
   Printer,
-  Sparkles,
   ArrowRight,
   FileSpreadsheet,
   BarChart3,
   CheckCircle2,
   ExternalLink,
+  Truck,
 } from 'lucide-react';
 import { useApp, AppTab } from '../../context/AppContext';
 
 interface ManualSection {
   id: AppTab;
-  fKey: string;
+  shortLabel: string;
   title: string;
   category: 'operaciones' | 'inventario' | 'finanzas' | 'sistema';
   badge: string;
@@ -45,7 +45,7 @@ export const MobileUserManualView: React.FC = () => {
   const sections: ManualSection[] = [
     {
       id: 'pos',
-      fKey: 'F1',
+      shortLabel: 'Caja / POS',
       title: 'Punto de Venta Móvil (Caja & POS)',
       category: 'operaciones',
       badge: 'Venta Táctil',
@@ -53,33 +53,33 @@ export const MobileUserManualView: React.FC = () => {
       icon: ShoppingCart,
       iconBg: 'bg-[#1e5aa0]',
       description:
-        'Cobro táctil rápido: buscador inteligente, escáner con la cámara del teléfono, precios duales (Detal/Mayor) y pagos combinados.',
+        'Cobro táctil rápido: buscador inteligente, escáner con la cámara del teléfono, balanza (gramos, kilos o por monto), tickets en espera, precios duales y pagos combinados.',
       steps: [
         {
-          title: '1. Escanear Código de Barras con la Cámara',
+          title: 'Escanear Código de Barras con la Cámara',
           detail:
             'Toque el icono de cámara junto a la barra de búsqueda para leer códigos de barras directamente desde la cámara del celular.',
         },
         {
-          title: '2. Selección de Precios (P1 Detal / P2 Mayor)',
+          title: 'Balanza / Pesaje (Gramos, Kilos o por Monto)',
           detail:
-            'Al tocar un artículo o desplegar el carrito flotante, puede alternar entre el precio al detal y el precio al mayor configurado.',
+            'Al tocar un producto por peso, elija facturar por gramos, kilos o directamente por dinero (ej. "$2 de queso" o un monto en Bs.) y la app calcula el peso exacto a despachar.',
         },
         {
-          title: '3. Cobro Mixto en USD y Bolívares',
+          title: 'Precios Duales, Descuentos y Tickets en Espera',
           detail:
-            'En la pantalla de cobro registre pagos divididos (por ejemplo: parte en Efectivo $ y parte en Pago Móvil Bs.).',
+            'Alterne entre Precio 1 (Detal) y Precio 2 (Mayor), aplique descuentos por artículo o aparque carritos en espera para atender a otro cliente.',
         },
         {
-          title: '4. Botón "Sin Imprimir" (Ahorro de Papel)',
+          title: 'Cobro Mixto y Botón "Sin Imprimir"',
           detail:
-            'Si el cliente no requiere ticket físico, pulse el botón verde "Sin Imprimir" para cerrar la venta velozmente sin gastar papel térmico.',
+            'Combine pagos en USD y Bolívares, emita factura, ticket o nota de entrega, o elija "Sin Imprimir" para ahorrar papel térmico.',
         },
       ],
     },
     {
       id: 'inventory',
-      fKey: 'F2',
+      shortLabel: 'Inventario',
       title: 'Inventario, Catálogo y Mermas',
       category: 'inventario',
       badge: 'Control de Stock',
@@ -87,28 +87,52 @@ export const MobileUserManualView: React.FC = () => {
       icon: Package,
       iconBg: 'bg-emerald-600',
       description:
-        'Gestión completa de artículos, costos, precios, alertas de stock mínimo, importación/exportación de Excel (.xlsx) y registro de mermas.',
+        'Gestión completa de artículos simples y combos/kits, doble precio, pesaje en gramos, alertas de stock mínimo, Excel (.xlsx), mermas y cambios.',
       steps: [
         {
-          title: '1. Catálogo en Excel (.xlsx)',
+          title: 'Catálogo en Excel (.xlsx)',
           detail:
             'Descargue su inventario en formato Excel o cargue un archivo .xlsx para registrar o actualizar cientos de productos en segundos.',
         },
         {
-          title: '2. Registro de Mermas y Bajas',
+          title: 'Combos / Kits y Productos por Peso',
           detail:
-            'Desincorpore productos dañados o vencidos calculando el impacto en costo para que se refleje fielmente en su estado financiero.',
+            'Configure productos compuestos con sus ingredientes o habilite la balanza para vender por gramos, kilos o monto.',
         },
         {
-          title: '3. Devoluciones de Clientes',
+          title: 'Mermas, Bajas y Devoluciones / Cambios',
           detail:
-            'Gestione devoluciones de productos desde el historial de ventas reintegrando las unidades al stock automáticamente.',
+            'Registre pérdidas por daño o vencimiento y gestione devoluciones de clientes o cambios de mercancía actualizando el stock automáticamente.',
+        },
+      ],
+    },
+    {
+      id: 'purchases',
+      shortLabel: 'Compras',
+      title: 'Compras y Proveedores',
+      category: 'inventario',
+      badge: 'Cuentas por Pagar',
+      badgeColor: 'bg-teal-50 text-teal-800 border-teal-200',
+      icon: Truck,
+      iconBg: 'bg-[#02998a]',
+      description:
+        'Directorio de proveedores, carga de facturas de compra con costo promedio ponderado automático, cuentas por pagar y abonos.',
+      steps: [
+        {
+          title: 'Registrar Compra de Proveedor',
+          detail:
+            'Cargue los artículos recibidos para sumar existencias, recalcular automáticamente el costo promedio ponderado y actualizar precios de venta si lo desea.',
+        },
+        {
+          title: 'Compras a Crédito y Abonos',
+          detail:
+            'Registre compras pendientes o con abono inicial, controle el saldo por pagar a cada proveedor y genere egresos automáticos en Finanzas.',
         },
       ],
     },
     {
       id: 'customers',
-      fKey: 'F3',
+      shortLabel: 'Clientes',
       title: 'Clientes, Créditos y Cuentas por Cobrar',
       category: 'operaciones',
       badge: 'Cuentas por Cobrar',
@@ -132,7 +156,7 @@ export const MobileUserManualView: React.FC = () => {
     },
     {
       id: 'quotes',
-      fKey: 'F4',
+      shortLabel: 'Cotizaciones',
       title: 'Presupuestos y Cotizaciones',
       category: 'operaciones',
       badge: 'Cotizaciones',
@@ -161,7 +185,7 @@ export const MobileUserManualView: React.FC = () => {
     },
     {
       id: 'cash_shifts',
-      fKey: 'F5',
+      shortLabel: 'Arqueo Caja',
       title: 'Arqueo y Cierre de Caja (Corte X / Z)',
       category: 'finanzas',
       badge: 'Caja & Turnos',
@@ -190,7 +214,7 @@ export const MobileUserManualView: React.FC = () => {
     },
     {
       id: 'reports',
-      fKey: 'F6',
+      shortLabel: 'Ventas',
       title: 'Ventas, Facturas y Reimpresión',
       category: 'operaciones',
       badge: 'Facturación',
@@ -219,7 +243,7 @@ export const MobileUserManualView: React.FC = () => {
     },
     {
       id: 'finances',
-      fKey: 'F7',
+      shortLabel: 'Finanzas',
       title: 'Finanzas, Gastos y Préstamos',
       category: 'finanzas',
       badge: 'Egresos & Flujo',
@@ -243,7 +267,7 @@ export const MobileUserManualView: React.FC = () => {
     },
     {
       id: 'executive_reports',
-      fKey: 'F8',
+      shortLabel: 'Informes P&L',
       title: 'Informes Gerenciales (P&L / Ganancias)',
       category: 'finanzas',
       badge: 'Rentabilidad Real',
@@ -267,7 +291,7 @@ export const MobileUserManualView: React.FC = () => {
     },
     {
       id: 'settings',
-      fKey: 'F9',
+      shortLabel: 'Ajustes',
       title: 'Configuración, Tasas y Respaldos',
       category: 'sistema',
       badge: 'Sistema',
@@ -325,11 +349,11 @@ export const MobileUserManualView: React.FC = () => {
                 Manual y Guía de Módulos
               </h1>
               <span className="text-[10px] bg-blue-100 text-[#1e5aa0] font-black px-2 py-0.5 rounded-full border border-blue-200 shrink-0">
-                9 Módulos
+                {sections.length} Módulos
               </span>
             </div>
             <p className="text-xs text-slate-500 font-medium leading-relaxed mt-0.5">
-              Instrucciones prácticas paso a paso y accesos directos al sistema
+              Instrucciones prácticas paso a paso para cada módulo del sistema
             </p>
           </div>
         </div>
@@ -344,49 +368,7 @@ export const MobileUserManualView: React.FC = () => {
         </button>
       </div>
 
-      {/* 2. Barra de Accesos Rápidos (Direct Launchers) */}
-      <div className="bg-white border border-slate-300 rounded-2xl p-3 sm:p-4 shadow-xs space-y-2.5 min-w-0">
-        <div className="flex items-center justify-between text-xs pb-1 border-b border-slate-200">
-          <span className="font-bold text-slate-800 flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-            <span>Accesos Rápidos a Módulos</span>
-          </span>
-          <span className="text-[11px] text-slate-400">Toque para abrir</span>
-        </div>
-
-        <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-5 gap-2">
-          {sections.map((sec) => {
-            const Icon = sec.icon;
-            return (
-              <button
-                key={sec.id}
-                type="button"
-                onClick={() => setActiveTab(sec.id)}
-                className="p-2 sm:p-2.5 bg-slate-50 hover:bg-blue-50/70 border border-slate-200 hover:border-[#1e5aa0] rounded-xl text-left transition flex items-center gap-2 group cursor-pointer active:scale-95 min-w-0"
-                title={`Ir directamente a ${sec.title}`}
-              >
-                <div
-                  className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg ${sec.iconBg} text-white flex items-center justify-center shrink-0 shadow-2xs`}
-                >
-                  <Icon className="w-4 h-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1">
-                    <span className="text-[11px] sm:text-xs font-black text-slate-900 group-hover:text-[#1e5aa0] truncate leading-tight">
-                      {sec.fKey}
-                    </span>
-                  </div>
-                  <span className="text-[10px] text-slate-500 truncate block leading-tight">
-                    {sec.title.split(' ')[0]} {sec.title.split(' ')[1] || ''}
-                  </span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 3. Buscador y Filtro por Categorías */}
+      {/* 2. Buscador y Filtro por Categorías */}
       <div className="space-y-2 min-w-0">
         <div className="bg-white border border-slate-300 rounded-2xl p-2.5 sm:p-3 shadow-xs">
           <div className="relative">
@@ -460,9 +442,6 @@ export const MobileUserManualView: React.FC = () => {
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[10px] font-mono font-black bg-slate-100 text-slate-800 px-1.5 py-0.2 rounded border border-slate-200 shrink-0">
-                          {sec.fKey}
-                        </span>
                         <span className={`text-[9px] font-bold px-2 py-0.2 rounded-full border shrink-0 ${sec.badgeColor}`}>
                           {sec.badge}
                         </span>
@@ -520,10 +499,7 @@ export const MobileUserManualView: React.FC = () => {
                     </div>
 
                     {/* Botón de acceso directo principal */}
-                    <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-2 border-t border-slate-200">
-                      <span className="text-[11px] text-slate-500 font-medium hidden sm:inline">
-                        Atajo de teclado rápido: <strong>{sec.fKey}</strong>
-                      </span>
+                    <div className="pt-2 flex justify-end border-t border-slate-200">
                       <button
                         type="button"
                         onClick={() => setActiveTab(sec.id)}
@@ -544,7 +520,7 @@ export const MobileUserManualView: React.FC = () => {
       {/* 5. Pie de página de copyright legal */}
       <div className="pt-6 pb-2 text-center text-xs text-slate-500 border-t border-slate-200 space-y-1">
         <p className="font-bold text-slate-700">EG4 Lite Movil • Sistema Administrativo y POS</p>
-        <p>© 2026 Egragi • Evelyn Gragirena. Todos los derechos reservados.</p>
+        <p>© 2027 Egragi • Evelyn Gragirena. Todos los derechos reservados.</p>
       </div>
     </div>
   );

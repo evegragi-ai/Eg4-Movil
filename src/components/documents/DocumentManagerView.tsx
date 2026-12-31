@@ -21,10 +21,11 @@ import {
   Clock,
   ArrowUpRight,
   X,
+  AlertCircle,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { CommercialDocument } from '../../types';
-import { formatBS, formatUSD, formatDate, formatDateTime, toBs } from '../../utils/formatters';
+import { formatBS, formatUSD, formatDate, formatDateTime, toBs, openExternalUrl } from '../../utils/formatters';
 import { QuickDocumentUploadModal } from './QuickDocumentUploadModal';
 
 export const DocumentManagerView: React.FC = () => {
@@ -47,7 +48,15 @@ export const DocumentManagerView: React.FC = () => {
   const [uploadModalType, setUploadModalType] = useState<CommercialDocument['docType']>('factura_proveedor');
   const [previewDoc, setPreviewDoc] = useState<CommercialDocument | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
-  const [alertMessage, setAlertMessage] = useState<string | null>(null);
+  const [alertMessage, setAlertMessage] = useState<{ text: string; type: 'ok' | 'err' } | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [pendingExcelFile, setPendingExcelFile] = useState<File | null>(null);
+  const [isImportingExcel, setIsImportingExcel] = useState(false);
+
+  const showToast = (text: string, type: 'ok' | 'err' = 'ok') => {
+    setAlertMessage({ text, type });
+    setTimeout(() => setAlertMessage((prev) => (prev?.text === text ? null : prev)), 4500);
+  };
 
   const excelInputRef = useRef<HTMLInputElement>(null);
 
@@ -99,19 +108,22 @@ export const DocumentManagerView: React.FC = () => {
 
   const handleProcessToStock = async (doc: CommercialDocument) => {
     if (!doc.items || doc.items.length === 0) {
-      alert('Este documento no tiene productos especificados para ingresar al stock.');
+      showToast('Este documento no tiene productos especificados para ingresar al stock.', 'err');
       return;
     }
     setProcessingId(doc.id);
     const res = await processDocumentToInventory(doc.id);
     setProcessingId(null);
-    setAlertMessage(res.message);
-    setTimeout(() => setAlertMessage(null), 4000);
+    showToast(res.message, res.success ? 'ok' : 'err');
   };
 
   const handleDelete = (doc: CommercialDocument) => {
-    if (confirm(`¿Está seguro de eliminar el documento ${doc.docNumber} (${doc.title})?`)) {
+    if (confirmDeleteId === doc.id) {
       deleteDocument(doc.id);
+      setConfirmDeleteId(null);
+      showToast(`Documento ${doc.docNumber} eliminado.`);
+    } else {
+      setConfirmDeleteId(doc.id);
     }
   };
 
@@ -125,7 +137,7 @@ export const DocumentManagerView: React.FC = () => {
       (doc.notes ? `*Notas:* ${doc.notes}\n` : '');
 
     const encoded = encodeURIComponent(text);
-    window.open(`https://api.whatsapp.com/send?text=${encoded}`, '_blank');
+    openExternalUrl(`https://api.whatsapp.com/send?text=${encoded}`);
   };
 
   const handleShareEmail = (doc: CommercialDocument) => {
@@ -144,47 +156,89 @@ export const DocumentManagerView: React.FC = () => {
     window.location.href = `mailto:?subject=${subject}&body=${encodeURIComponent(bodyText)}`;
   };
 
-  const handleExcelUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleExcelUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    if (confirm(`¿Desea importar el inventario desde "${file.name}"?\nSe actualizarán las existencias y precios en el sistema.`)) {
-      const res = await handleImportInventoryExcel(file, 'merge');
-      if (res.success) {
-        addDocument({
-          docNumber: `EXCEL-${Date.now().toString().slice(-4)}`,
-          docType: 'documento_inventario',
-          title: `Carga de Inventario Excel (${file.name})`,
-          entityName: 'Importación de Archivo',
-          date: new Date().toISOString(),
-          totalUSD: 0,
-          totalBS: 0,
-          exchangeRate: config.exchangeRate,
-          status: 'procesado_a_inventario',
-          fileName: file.name,
-          notes: `Se crearon ${res.createdCount} productos nuevos y se actualizaron ${res.updatedCount}.`,
-          uploadedBy: 'Usuario Móvil',
-        });
-        alert(`¡Archivo procesado con éxito!\n• ${res.createdCount} productos creados\n• ${res.updatedCount} actualizados.`);
-      } else {
-        alert(`Error al procesar Excel:\n${res.errors.join('\n')}`);
-      }
-    }
+    setPendingExcelFile(file);
     e.target.value = '';
+  };
+
+  const handleConfirmExcelImport = async () => {
+    if (!pendingExcelFile) return;
+    setIsImportingExcel(true);
+    const file = pendingExcelFile;
+    const res = await handleImportInventoryExcel(file, 'merge');
+    setIsImportingExcel(false);
+    setPendingExcelFile(null);
+    if (res.success) {
+      addDocument({
+        docNumber: `EXCEL-${Date.now().toString().slice(-4)}`,
+        docType: 'documento_inventario',
+        title: `Carga de Inventario Excel (${file.name})`,
+        entityName: 'Importación de Archivo',
+        date: new Date().toISOString(),
+        totalUSD: 0,
+        totalBS: 0,
+        exchangeRate: config.exchangeRate,
+        status: 'procesado_a_inventario',
+        fileName: file.name,
+        notes: `Se crearon ${res.createdCount} productos nuevos y se actualizaron ${res.updatedCount}.`,
+        uploadedBy: 'Usuario Móvil',
+      });
+      showToast(`Archivo procesado: ${res.createdCount} productos creados y ${res.updatedCount} actualizados.`);
+    } else {
+      showToast(`Error al procesar Excel: ${res.errors.join(' | ')}`, 'err');
+    }
   };
 
   return (
     <div className="w-full max-w-5xl mx-auto p-3 sm:p-5 space-y-3.5 sm:space-y-4 pb-8 overflow-y-auto min-w-0">
       {/* Alert toast message */}
       {alertMessage && (
-        <div className="p-3 bg-emerald-600 text-white rounded-xl shadow-lg flex items-center justify-between text-xs font-bold animate-in fade-in">
+        <div
+          className={`p-3 rounded-xl shadow-lg flex items-center justify-between text-xs font-bold animate-in fade-in ${
+            alertMessage.type === 'err' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'
+          }`}
+        >
           <div className="flex items-center gap-2 min-w-0">
-            <CheckCircle className="w-4 h-4 flex-shrink-0" />
-            <span className="truncate">{alertMessage}</span>
+            {alertMessage.type === 'err' ? (
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            ) : (
+              <CheckCircle className="w-4 h-4 flex-shrink-0" />
+            )}
+            <span className="break-words">{alertMessage.text}</span>
           </div>
-          <button onClick={() => setAlertMessage(null)} className="text-white/80 hover:text-white shrink-0 ml-2">
+          <button type="button" onClick={() => setAlertMessage(null)} className="text-white/80 hover:text-white shrink-0 ml-2 cursor-pointer">
             <X className="w-4 h-4" />
           </button>
+        </div>
+      )}
+
+      {/* Inline Excel import confirmation bar */}
+      {pendingExcelFile && (
+        <div className="p-3 bg-blue-50 border border-blue-300 rounded-2xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+          <div className="min-w-0">
+            <span className="font-black text-[#1e5aa0] block">Importar inventario desde Excel</span>
+            <span className="text-slate-600 truncate block">{pendingExcelFile.name} — se actualizarán existencias y precios.</span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              disabled={isImportingExcel}
+              onClick={handleConfirmExcelImport}
+              className="px-3 py-1.5 bg-[#02998a] hover:bg-teal-700 disabled:opacity-50 text-white rounded-xl font-bold cursor-pointer"
+            >
+              {isImportingExcel ? 'Importando...' : 'Confirmar Importación'}
+            </button>
+            <button
+              type="button"
+              disabled={isImportingExcel}
+              onClick={() => setPendingExcelFile(null)}
+              className="px-3 py-1.5 bg-white border border-slate-300 text-slate-700 rounded-xl font-bold cursor-pointer"
+            >
+              Cancelar
+            </button>
+          </div>
         </div>
       )}
 
@@ -528,14 +582,33 @@ export const DocumentManagerView: React.FC = () => {
                       </button>
                     )}
 
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(doc)}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
-                      title="Eliminar documento"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {confirmDeleteId === doc.id ? (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(doc)}
+                          className="px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[10px] font-bold cursor-pointer"
+                        >
+                          Confirmar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-2 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-[10px] font-bold cursor-pointer"
+                        >
+                          No
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(doc)}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                        title="Eliminar documento"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

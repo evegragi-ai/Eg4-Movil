@@ -88,10 +88,11 @@ export const CashierManagerSection: React.FC = () => {
   const [role, setRole] = useState<'admin' | 'supervisor' | 'cajero'>('cajero');
   const [active, setActive] = useState(true);
   const [permissions, setPermissions] = useState<CashierPermissions>(DEFAULT_CASHIER_PERMISSIONS);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<{ text: string; type: 'ok' | 'err' } | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
+  const showToast = (text: string, type: 'ok' | 'err' = 'ok') => {
+    setToastMessage({ text, type });
     setTimeout(() => setToastMessage(null), 3500);
   };
 
@@ -171,16 +172,15 @@ export const CashierManagerSection: React.FC = () => {
 
   const handleDelete = (id: string, cashierName: string) => {
     if (cashiers.length <= 1) {
-      alert('Debe existir al menos un usuario/cajero registrado en el sistema.');
+      showToast('Debe existir al menos un usuario/cajero registrado en el sistema.', 'err');
       return;
     }
-    if (window.confirm(`¿Seguro que desea eliminar al cajero "${cashierName}"?`)) {
-      const ok = deleteCashier(id);
-      if (ok) {
-        showToast(`Cajero "${cashierName}" eliminado.`);
-      } else {
-        alert('No se puede eliminar al único administrador del sistema.');
-      }
+    const ok = deleteCashier(id);
+    setConfirmDeleteId(null);
+    if (ok) {
+      showToast(`Cajero "${cashierName}" eliminado.`);
+    } else {
+      showToast('No se puede eliminar al único administrador del sistema.', 'err');
     }
   };
 
@@ -220,9 +220,13 @@ export const CashierManagerSection: React.FC = () => {
       </div>
 
       {toastMessage && (
-        <div className="p-2.5 bg-emerald-600 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-xs animate-in fade-in">
+        <div
+          className={`p-2.5 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-xs animate-in fade-in ${
+            toastMessage.type === 'err' ? 'bg-rose-600' : 'bg-emerald-600'
+          }`}
+        >
           <Check className="w-4 h-4 shrink-0" />
-          <span>{toastMessage}</span>
+          <span>{toastMessage.text}</span>
         </div>
       )}
 
@@ -273,7 +277,7 @@ export const CashierManagerSection: React.FC = () => {
                     <div className="flex items-center gap-2 text-[11px] text-slate-500 font-medium">
                       <span>@{c.username}</span>
                       <span>•</span>
-                      <span className="font-mono text-slate-700 font-bold">PIN: {c.pin || '0000'}</span>
+                      <span className="font-mono text-slate-700 font-bold">PIN: ••••</span>
                     </div>
                   </div>
                 </div>
@@ -327,16 +331,33 @@ export const CashierManagerSection: React.FC = () => {
                   </button>
                 )}
 
-                {cashiers.length > 1 && (
+                {cashiers.length > 1 && (confirmDeleteId === c.id ? (
+                  <div className="flex items-center gap-1 bg-rose-50 border border-rose-200 rounded-lg px-2 py-1">
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(c.id, c.name)}
+                      className="px-2 py-0.5 bg-rose-600 text-white rounded text-[10px] font-bold"
+                    >
+                      Sí
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="px-2 py-0.5 bg-white border border-slate-300 text-slate-700 rounded text-[10px] font-bold"
+                    >
+                      No
+                    </button>
+                  </div>
+                ) : (
                   <button
                     type="button"
-                    onClick={() => handleDelete(c.id, c.name)}
+                    onClick={() => setConfirmDeleteId(c.id)}
                     className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition cursor-pointer"
                     title="Eliminar usuario"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
-                )}
+                ))}
               </div>
             </div>
           );

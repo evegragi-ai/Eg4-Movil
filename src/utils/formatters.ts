@@ -1,26 +1,45 @@
 export const formatUSD = (val: number = 0): string => {
+  const safe = Number.isFinite(val) ? val : 0;
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(val);
+  }).format(safe);
 };
 
 export const formatBS = (val: number = 0): string => {
+  const safe = Number.isFinite(val) ? val : 0;
   return `Bs. ${new Intl.NumberFormat('es-VE', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(val)}`;
+  }).format(safe)}`;
 };
 
 export const toBs = (amountUSD: number, rate: number): number => {
-  return Number((amountUSD * (rate || 1)).toFixed(2));
+  const safeUSD = Number.isFinite(amountUSD) ? amountUSD : 0;
+  const safeRate = Number.isFinite(rate) && rate > 0 ? rate : 1;
+  return Number((safeUSD * safeRate).toFixed(2));
 };
 
 export const toUSD = (amountBS: number, rate: number): number => {
-  if (!rate || rate <= 0) return 0;
-  return Number((amountBS / rate).toFixed(2));
+  const safeBS = Number.isFinite(amountBS) ? amountBS : 0;
+  if (!Number.isFinite(rate) || rate <= 0) return 0;
+  return Number((safeBS / rate).toFixed(2));
+};
+
+export const openExternalUrl = (url: string): void => {
+  try {
+    const a = document.createElement('a');
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  } catch {
+    // Ignore navigation failures
+  }
 };
 
 export const formatDate = (isoString: string): string => {

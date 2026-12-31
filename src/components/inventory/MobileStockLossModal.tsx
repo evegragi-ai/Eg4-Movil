@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { TrendingDown, X, AlertTriangle, Package, CheckCircle } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { TrendingDown, X, AlertTriangle } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Product, StockLoss } from '../../types';
 import { formatBS, formatUSD, toBs } from '../../utils/formatters';
@@ -23,6 +23,17 @@ export const MobileStockLossModal: React.FC<MobileStockLossModalProps> = ({
   const [quantity, setQuantity] = useState<string>('1');
   const [reason, setReason] = useState<StockLoss['reason']>('rotura_dano');
   const [notes, setNotes] = useState<string>('');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setSelectedProductId(preselectedProduct?.id || products[0]?.id || '');
+      setQuantity('1');
+      setReason('rotura_dano');
+      setNotes('');
+      setErrorMsg(null);
+    }
+  }, [isOpen, preselectedProduct?.id]);
 
   if (!isOpen) return null;
 
@@ -34,9 +45,10 @@ export const MobileStockLossModal: React.FC<MobileStockLossModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMsg(null);
     if (!activeProduct) return;
     if (qty <= 0) {
-      alert('La cantidad debe ser mayor a 0');
+      setErrorMsg('La cantidad debe ser mayor a 0.');
       return;
     }
 
@@ -75,6 +87,12 @@ export const MobileStockLossModal: React.FC<MobileStockLossModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-4 space-y-3.5 text-xs bg-slate-50">
+          {errorMsg && (
+            <div className="p-2.5 bg-rose-50 border border-rose-300 text-rose-800 rounded-xl flex items-center gap-1.5 font-bold">
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
           <div>
             <label className="block text-[11px] font-bold text-slate-700 mb-1">Producto a Desincorporar:</label>
             <select
@@ -98,7 +116,7 @@ export const MobileStockLossModal: React.FC<MobileStockLossModalProps> = ({
               <input
                 type="number"
                 step="any"
-                min="0.01"
+                min="0.001"
                 required
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}

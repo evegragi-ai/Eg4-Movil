@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Package, X, ArrowUpRight, ArrowDownRight, RefreshCw } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, ArrowUpRight, ArrowDownRight, RefreshCw, AlertTriangle } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Product } from '../../types';
 
@@ -18,6 +18,16 @@ export const MobileStockAdjustmentModal: React.FC<MobileStockAdjustmentModalProp
   const [mode, setMode] = useState<'add' | 'remove' | 'set'>('add');
   const [quantity, setQuantity] = useState<string>('1');
   const [reason, setReason] = useState<string>('Entrada por compra');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen && product) {
+      setMode('add');
+      setQuantity('1');
+      setReason('Entrada por compra');
+      setErrorMsg(null);
+    }
+  }, [isOpen, product?.id]);
 
   if (!isOpen || !product) return null;
 
@@ -25,13 +35,17 @@ export const MobileStockAdjustmentModal: React.FC<MobileStockAdjustmentModalProp
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMsg(null);
     if (!canAdjust) {
-      alert('Acceso restringido: Su usuario no tiene autorización para ajustar existencias.');
+      setErrorMsg('Acceso restringido: Su usuario no tiene autorización para ajustar existencias.');
       return;
     }
 
     const qty = parseFloat(quantity);
-    if (isNaN(qty) || qty <= 0) return;
+    if (isNaN(qty) || (mode === 'set' ? qty < 0 : qty <= 0)) {
+      setErrorMsg(mode === 'set' ? 'Ingrese un conteo válido (0 o mayor).' : 'La cantidad debe ser mayor a 0.');
+      return;
+    }
 
     if (mode === 'add') {
       adjustStock(product.id, qty, reason);
@@ -71,6 +85,12 @@ export const MobileStockAdjustmentModal: React.FC<MobileStockAdjustmentModalProp
         </div>
 
         <form onSubmit={handleSubmit} className="p-4 space-y-3.5 text-xs">
+          {errorMsg && (
+            <div className="p-2.5 bg-rose-50 border border-rose-300 text-rose-800 rounded-xl flex items-center gap-1.5 font-bold">
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
           <div className="grid grid-cols-3 gap-1.5">
             <button
               type="button"
@@ -128,7 +148,7 @@ export const MobileStockAdjustmentModal: React.FC<MobileStockAdjustmentModalProp
             <input
               type="number"
               step="any"
-              min="0.01"
+              min={mode === 'set' ? '0' : '0.001'}
               required
               value={quantity}
               onChange={(e) => setQuantity(e.target.value)}

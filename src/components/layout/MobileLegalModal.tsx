@@ -53,8 +53,8 @@ export const MobileLegalModal: React.FC<MobileLegalModalProps> = ({ isOpen, onCl
                   <strong>Titularidad y Autoría:</strong> Este sistema es obra de{' '}
                   <strong>{SECURITY_INFO.author} ({SECURITY_INFO.brand})</strong>.
                   Para soporte oficial, consultas y licencias de uso:{' '}
-                  <a href="mailto:egragi@hotmail.com" className="font-mono font-bold text-[#1e5aa0] underline">
-                    egragi@hotmail.com
+                  <a href="mailto:egragiventas@gmail.com" className="font-mono font-bold text-[#1e5aa0] underline">
+                    egragiventas@gmail.com
                   </a>.
                 </p>
               </div>
@@ -78,7 +78,7 @@ export const MobileLegalModal: React.FC<MobileLegalModalProps> = ({ isOpen, onCl
           </div>
 
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-[10px] text-slate-500 text-center font-mono">
-            {SECURITY_INFO.title} • Versión Móvil Oficial 2.0 • Venezuela 2026
+            {SECURITY_INFO.title} • Versión Móvil Oficial 2.0 • Venezuela 2027
           </div>
         </div>
 

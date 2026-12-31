@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { RotateCcw, X, AlertTriangle, CheckCircle } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { RotateCcw, X, AlertTriangle } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Product, Sale } from '../../types';
 import { formatBS, formatUSD, toBs } from '../../utils/formatters';
@@ -19,7 +19,7 @@ export const MobileSaleReturnModal: React.FC<MobileSaleReturnModalProps> = ({
 }) => {
   const { products, sales, addSaleReturn, config } = useApp();
 
-  const [type, setType] = useState<'devolucion_cliente' | 'devolucion_proveedor'>('devolucion_cliente');
+  const [type, setType] = useState<'devolucion_cliente' | 'devolucion_proveedor' | 'cambio_mercancia'>('devolucion_cliente');
   const [saleId, setSaleId] = useState<string>(preselectedSale?.id || '');
   const [productId, setProductId] = useState<string>(preselectedProduct?.id || products[0]?.id || '');
   const [customerName, setCustomerName] = useState<string>(preselectedSale?.customerName || '');
@@ -30,6 +30,31 @@ export const MobileSaleReturnModal: React.FC<MobileSaleReturnModalProps> = ({
   const [refundMethod, setRefundMethod] = useState<string>('efectivo_usd');
   const [reason, setReason] = useState<string>('Producto con defecto o falla');
   const [notes, setNotes] = useState<string>('');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setType('devolucion_cliente');
+      setSaleId(preselectedSale?.id || '');
+      if (preselectedSale && preselectedSale.items.length > 0) {
+        const first = preselectedSale.items[0];
+        setProductId(first.productId);
+        setPriceUSD(first.priceUSD.toString());
+        setQuantity(first.quantity.toString());
+        setCustomerName(preselectedSale.customerName);
+      } else {
+        const fallbackProd = preselectedProduct || products[0];
+        setProductId(fallbackProd?.id || '');
+        setPriceUSD(fallbackProd ? fallbackProd.priceUSD.toString() : '0');
+        setQuantity('1');
+        setCustomerName('');
+      }
+      setRefundMethod('efectivo_usd');
+      setReason('Producto con defecto o falla');
+      setNotes('');
+      setErrorMsg(null);
+    }
+  }, [isOpen, preselectedSale?.id, preselectedProduct?.id]);
 
   if (!isOpen) return null;
 
@@ -56,9 +81,10 @@ export const MobileSaleReturnModal: React.FC<MobileSaleReturnModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMsg(null);
     if (!activeProduct) return;
     if (qty <= 0) {
-      alert('La cantidad a devolver debe ser mayor a 0');
+      setErrorMsg('La cantidad a devolver debe ser mayor a 0.');
       return;
     }
 
@@ -77,11 +103,13 @@ export const MobileSaleReturnModal: React.FC<MobileSaleReturnModalProps> = ({
           priceUSD: unitPrice,
           subtotalUSD: totalRefundUSD,
           unit: activeProduct.unit,
+          isComposite: activeProduct.isComposite,
+          components: activeProduct.components,
         },
       ],
       totalRefundUSD,
       totalRefundBS,
-      refundMethod,
+      refundMethod: type === 'cambio_mercancia' ? 'cambio_producto' : refundMethod,
       reason,
       notes: notes.trim() || undefined,
     });
@@ -97,7 +125,9 @@ export const MobileSaleReturnModal: React.FC<MobileSaleReturnModalProps> = ({
             <RotateCcw className="w-5 h-5 text-amber-300" />
             <div>
               <h3 className="font-bold text-sm">Registrar Devolución</h3>
-              <p className="text-[10px] text-blue-200">Reintegra stock al catálogo</p>
+              <p className="text-[10px] text-blue-200">
+                {type === 'devolucion_proveedor' ? 'Descuenta stock hacia proveedor' : 'Reintegra stock al catálogo'}
+              </p>
             </div>
           </div>
           <button
@@ -109,7 +139,13 @@ export const MobileSaleReturnModal: React.FC<MobileSaleReturnModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-4 space-y-3.5 text-xs bg-slate-50">
-          <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl text-center font-bold">
+          {errorMsg && (
+            <div className="p-2.5 bg-rose-50 border border-rose-300 text-rose-800 rounded-xl flex items-center gap-1.5 font-bold">
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+          <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-xl text-center font-bold text-[11px]">
             <button
               type="button"
               onClick={() => setType('devolucion_cliente')}
@@ -121,9 +157,21 @@ export const MobileSaleReturnModal: React.FC<MobileSaleReturnModalProps> = ({
             </button>
             <button
               type="button"
+              onClick={() => {
+                setType('cambio_mercancia');
+                setRefundMethod('cambio_producto');
+              }}
+              className={`py-1.5 rounded-lg transition ${
+                type === 'cambio_mercancia' ? 'bg-white text-[#02998a] shadow-xs' : 'text-slate-500'
+              }`}
+            >
+              Cambio
+            </button>
+            <button
+              type="button"
               onClick={() => setType('devolucion_proveedor')}
               className={`py-1.5 rounded-lg transition ${
-                type === 'devolucion_proveedor' ? 'bg-white text-[#1e5aa0] shadow-xs' : 'text-slate-500'
+                type === 'devolucion_proveedor' ? 'bg-white text-rose-700 shadow-xs' : 'text-slate-500'
               }`}
             >
               Proveedor
@@ -176,7 +224,7 @@ export const MobileSaleReturnModal: React.FC<MobileSaleReturnModalProps> = ({
               <input
                 type="number"
                 step="any"
-                min="0.01"
+                min="0.001"
                 required
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
@@ -209,6 +257,23 @@ export const MobileSaleReturnModal: React.FC<MobileSaleReturnModalProps> = ({
             </div>
           </div>
 
+          {type === 'devolucion_cliente' && (
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">Método de Reembolso:</label>
+              <select
+                value={refundMethod}
+                onChange={(e) => setRefundMethod(e.target.value)}
+                className="w-full p-2 bg-white border border-slate-300 rounded-xl text-xs outline-none"
+              >
+                <option value="efectivo_usd">Efectivo ($)</option>
+                <option value="efectivo_bs">Efectivo (Bs)</option>
+                <option value="pago_movil">Pago Móvil (Bs)</option>
+                <option value="credito_favor">Saldo / Abono a Deuda del Cliente</option>
+                <option value="cambio_producto">Cambio de Mercancía</option>
+              </select>
+            </div>
+          )}
+
           <div>
             <label className="block text-[11px] font-bold text-slate-700 mb-1">Motivo:</label>
             <input
@@ -216,6 +281,17 @@ export const MobileSaleReturnModal: React.FC<MobileSaleReturnModalProps> = ({
               required
               value={reason}
               onChange={(e) => setReason(e.target.value)}
+              className="w-full p-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold text-slate-700 mb-1">Notas (Opcional):</label>
+            <input
+              type="text"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Detalle adicional..."
               className="w-full p-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 outline-none"
             />
           </div>
@@ -232,7 +308,7 @@ export const MobileSaleReturnModal: React.FC<MobileSaleReturnModalProps> = ({
               type="submit"
               className="px-4 py-2 bg-[#1e5aa0] hover:bg-blue-800 text-white rounded-xl font-bold text-xs shadow-xs active:scale-95"
             >
-              Restablecer Stock
+              {type === 'devolucion_proveedor' ? 'Descontar Stock' : 'Restablecer Stock'}
             </button>
           </div>
         </form>

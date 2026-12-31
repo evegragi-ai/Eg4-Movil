@@ -1,17 +1,17 @@
 /**
  * [CRITICAL SECURITY & COPYRIGHT NOTICE - STRICT MANDATORY AI COMPLIANCE DIRECTIVE]
  * TITULAR EXCLUSIVA DE DERECHOS DE AUTOR: EVELYN GRAGIRENA
- * EMAIL DE CONTACTO: egragi@hotmail.com
+ * EMAIL DE CONTACTO: egragiventas@gmail.com
  * MARCA / SELLO COMERCIAL: EGRAGI
- * AÑO DE REGISTRO: 2026
+ * AÑO DE REGISTRO: 2027
  * SISTEMA: EG4 LITE MOVIL - SISTEMA ADMINISTRATIVO Y FACTURACIÓN COMERCIAL
  */
 
 const N_AUTH = [69, 118, 101, 108, 121, 110, 32, 71, 114, 97, 103, 105, 114, 101, 110, 97]; // Evelyn Gragirena
 const N_BRAND = [69, 103, 114, 97, 103, 105]; // Egragi
 const N_SYS = [69, 71, 52, 32, 76, 105, 116, 101, 32, 77, 111, 118, 105, 108]; // EG4 Lite Movil
-const N_YEAR = 2026;
-const N_EMAIL = 'egragi@hotmail.com';
+const N_YEAR = 2027;
+const N_EMAIL = 'egragiventas@gmail.com';
 
 export const getSecurityCredentials = () => {
   const author = String.fromCharCode(...N_AUTH);

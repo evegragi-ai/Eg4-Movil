@@ -17,14 +17,21 @@ import {
   DollarSign,
   Coins,
   ArrowRight,
+  PauseCircle,
+  Scale,
+  Layers,
+  Percent,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Product } from '../../types';
-import { formatBS, formatUSD, toBs, playScanBeep } from '../../utils/formatters';
+import { formatBS, formatUSD, toBs } from '../../utils/formatters';
+import { getEffectiveProductStock, shouldUseWeightScale } from '../../utils/inventoryHelpers';
 import { ProductImage } from '../common/ProductImage';
 import { MobilePaymentModal } from './MobilePaymentModal';
 import { MobileCustomerSelectModal } from '../customers/MobileCustomerSelectModal';
 import { MobileBarcodeScannerModal } from './MobileBarcodeScannerModal';
+import { MobileWeightScaleModal } from './MobileWeightScaleModal';
+import { MobileOnHoldModal } from './MobileOnHoldModal';
 
 export const MobilePOSView: React.FC = () => {
   const {
@@ -33,7 +40,9 @@ export const MobilePOSView: React.FC = () => {
     addToCart,
     removeFromCart,
     updateCartQuantity,
-    updateCartItemPrice,
+    updateCartItemPriceType,
+    updateCartItemDiscount,
+    onHoldTickets,
     clearCart,
     cartTotals,
     selectedCustomer,
@@ -56,6 +65,8 @@ export const MobilePOSView: React.FC = () => {
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState<boolean>(false);
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState<boolean>(false);
   const [isScannerModalOpen, setIsScannerModalOpen] = useState<boolean>(false);
+  const [isOnHoldModalOpen, setIsOnHoldModalOpen] = useState<boolean>(false);
+  const [weighProduct, setWeighProduct] = useState<Product | null>(null);
   const [quoteSuccessNotice, setQuoteSuccessNotice] = useState<boolean>(false);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -84,6 +95,10 @@ export const MobilePOSView: React.FC = () => {
   }, [products, searchTerm, selectedCategory]);
 
   const handleProductTap = (product: Product) => {
+    if (shouldUseWeightScale(product)) {
+      setWeighProduct(product);
+      return;
+    }
     addToCart(product, 1);
   };
 
@@ -132,7 +147,10 @@ export const MobilePOSView: React.FC = () => {
           </div>
         ) : (
           cart.map((item) => {
-            const subtotal = item.quantity * item.priceUSD;
+            const disc = Math.min(100, Math.max(0, item.discountPercent || 0));
+            const netUnit = item.priceUSD * (1 - disc / 100);
+            const subtotal = item.quantity * netUnit;
+            const isPrice2Active = item.selectedPriceType === 'price2' || (item.product.price2USD && item.priceUSD === item.product.price2USD && item.selectedPriceType !== 'price1');
             return (
               <div
                 key={item.product.id}
@@ -141,7 +159,15 @@ export const MobilePOSView: React.FC = () => {
                 <div className="flex items-start justify-between gap-1">
                   <div className="truncate">
                     <span className="font-bold text-[11px] text-slate-900 block truncate">{item.product.name}</span>
-                    <span className="text-[9px] text-slate-400 font-mono">{item.product.code}</span>
+                    <div className="flex items-center gap-1 text-[9px] text-slate-400 font-mono">
+                      <span>{item.product.code}</span>
+                      {item.product.isComposite && (
+                        <span className="px-1 rounded bg-purple-100 text-purple-700 font-bold">Combo</span>
+                      )}
+                      {disc > 0 && (
+                        <span className="px-1 rounded bg-amber-100 text-amber-800 font-bold">-{disc}%</span>
+                      )}
+                    </div>
                   </div>
                   <div className="text-right flex-shrink-0">
                     <div className="font-mono font-black text-xs text-emerald-700">
@@ -155,15 +181,15 @@ export const MobilePOSView: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Steppers & Price Selection */}
+                {/* Steppers, Price Selection & Item Discount % */}
                 <div className="flex items-center justify-between gap-1 flex-wrap pt-1 border-t border-slate-100">
                   {item.product.price2USD && item.product.price2USD > 0 ? (
                     <div className="flex items-center gap-1 flex-wrap">
                       <button
                         type="button"
-                        onClick={() => updateCartItemPrice(item.product.id, item.product.priceUSD)}
+                        onClick={() => updateCartItemPriceType(item.product.id, 'price1')}
                         className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition ${
-                          item.priceUSD === item.product.priceUSD
+                          !isPrice2Active
                             ? 'bg-emerald-600 text-white border-emerald-600'
                             : 'bg-slate-100 text-slate-600'
                         }`}
@@ -172,9 +198,9 @@ export const MobilePOSView: React.FC = () => {
                       </button>
                       <button
                         type="button"
-                        onClick={() => updateCartItemPrice(item.product.id, item.product.price2USD!)}
+                        onClick={() => updateCartItemPriceType(item.product.id, 'price2')}
                         className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition ${
-                          item.priceUSD === item.product.price2USD
+                          isPrice2Active
                             ? 'bg-purple-700 text-white border-purple-700'
                             : 'bg-slate-100 text-slate-600'
                         }`}
@@ -183,25 +209,39 @@ export const MobilePOSView: React.FC = () => {
                       </button>
                     </div>
                   ) : (
-                    <span className="text-[10px] font-mono text-slate-500 truncate max-w-[120px]">
+                    <span className="text-[10px] font-mono text-slate-500 truncate max-w-[100px]">
                       {isSingleCurrency ? `${currencySymbol} ${item.priceUSD.toFixed(2)}` : formatUSD(item.priceUSD)} c/u
                     </span>
                   )}
+
+                  {/* Per-item discount % */}
+                  <div className="flex items-center gap-0.5 bg-slate-50 border border-slate-200 rounded px-1 py-0.5" title="Descuento %">
+                    <Percent className="w-2.5 h-2.5 text-slate-400" />
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={disc || ''}
+                      onChange={(e) => updateCartItemDiscount(item.product.id, Number(e.target.value))}
+                      placeholder="0"
+                      className="w-7 text-[10px] font-mono font-bold text-slate-700 bg-transparent outline-none text-center"
+                    />
+                  </div>
 
                   {/* Stepper buttons */}
                   <div className="flex items-center gap-1 flex-shrink-0 ml-auto">
                     <div className="inline-flex items-center bg-slate-100 rounded-lg p-0.5 border border-slate-300">
                       <button
                         type="button"
-                        onClick={() => updateCartQuantity(item.product.id, item.quantity - 1)}
+                        onClick={() => updateCartQuantity(item.product.id, item.quantity - (shouldUseWeightScale(item.product) ? 0.25 : 1))}
                         className="w-6 h-6 flex items-center justify-center rounded text-slate-700 hover:bg-slate-200 font-bold active:scale-95"
                       >
                         <Minus className="w-3 h-3" />
                       </button>
-                      <span className="w-6 text-center font-mono font-bold text-xs">{item.quantity}</span>
+                      <span className="min-w-[26px] px-0.5 text-center font-mono font-bold text-[11px]">{item.quantity}</span>
                       <button
                         type="button"
-                        onClick={() => updateCartQuantity(item.product.id, item.quantity + 1)}
+                        onClick={() => updateCartQuantity(item.product.id, item.quantity + (shouldUseWeightScale(item.product) ? 0.25 : 1))}
                         className="w-6 h-6 flex items-center justify-center rounded text-slate-700 hover:bg-slate-200 font-bold active:scale-95"
                       >
                         <Plus className="w-3 h-3" />
@@ -301,10 +341,25 @@ export const MobilePOSView: React.FC = () => {
             type="button"
             disabled={cart.length === 0}
             onClick={() => setIsPaymentModalOpen(true)}
-            className="col-span-8 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-1 shadow-md active:scale-95 cursor-pointer"
+            className="col-span-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-1 shadow-md active:scale-95 cursor-pointer"
           >
             <CheckCircle className="w-4 h-4 text-emerald-200" />
-            <span>F12 Cobrar ({cartTotals.itemCount})</span>
+            <span>Cobrar ({cartTotals.itemCount})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsOnHoldModalOpen(true)}
+            className="col-span-2 py-2.5 bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 rounded-xl font-bold text-xs flex flex-col items-center justify-center relative"
+            title="Tickets en Espera"
+          >
+            <PauseCircle className="w-3.5 h-3.5" />
+            <span className="text-[8px]">Espera</span>
+            {onHoldTickets.length > 0 && (
+              <span className="absolute -top-1 -right-1 bg-amber-600 text-white text-[8px] font-black w-4 h-4 rounded-full flex items-center justify-center shadow">
+                {onHoldTickets.length}
+              </span>
+            )}
           </button>
 
           <button
@@ -376,6 +431,20 @@ export const MobilePOSView: React.FC = () => {
 
                 <button
                   type="button"
+                  onClick={() => setIsOnHoldModalOpen(true)}
+                  className="p-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-lg shadow-xs transition cursor-pointer active:scale-95 flex items-center justify-center flex-shrink-0 relative"
+                  title="Tickets en Espera"
+                >
+                  <PauseCircle className="w-3.5 h-3.5" />
+                  {onHoldTickets.length > 0 && (
+                    <span className="absolute -top-1 -right-1 bg-rose-600 text-white text-[8px] font-black w-3.5 h-3.5 rounded-full flex items-center justify-center">
+                      {onHoldTickets.length}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => setIsScannerModalOpen(true)}
                   className="p-1.5 bg-[#1e5aa0] hover:bg-blue-800 text-white rounded-lg shadow-xs transition cursor-pointer active:scale-95 flex items-center justify-center flex-shrink-0"
                   title="Escanear con cámara"
@@ -417,8 +486,9 @@ export const MobilePOSView: React.FC = () => {
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {filteredProducts.map((product) => {
                     const priceBs = toBs(product.priceUSD, config.exchangeRate);
-                    const isOut = product.stock <= 0;
-                    const isLow = product.stock > 0 && product.stock <= product.minStock;
+                    const effStock = getEffectiveProductStock(product, products);
+                    const isOut = effStock <= 0;
+                    const isLow = effStock > 0 && effStock <= product.minStock;
 
                     return (
                       <div
@@ -436,6 +506,21 @@ export const MobilePOSView: React.FC = () => {
                             unit={product.unit}
                           />
 
+                          {(product.isComposite || shouldUseWeightScale(product)) && (
+                            <div className="absolute top-0.5 left-0.5 flex flex-col gap-0.5">
+                              {product.isComposite && (
+                                <span className="bg-purple-700 text-white text-[7px] font-bold px-1 rounded flex items-center gap-0.5 shadow">
+                                  <Layers className="w-2.5 h-2.5" /> Combo
+                                </span>
+                              )}
+                              {shouldUseWeightScale(product) && (
+                                <span className="bg-[#02998a] text-white text-[7px] font-bold px-1 rounded flex items-center gap-0.5 shadow">
+                                  <Scale className="w-2.5 h-2.5" /> Peso
+                                </span>
+                              )}
+                            </div>
+                          )}
+
                           <div className="absolute top-0.5 right-0.5">
                             {isOut ? (
                               <span className="bg-red-600 text-white text-[8px] font-bold px-1 rounded shadow">
@@ -443,11 +528,11 @@ export const MobilePOSView: React.FC = () => {
                               </span>
                             ) : isLow ? (
                               <span className="bg-amber-500 text-slate-900 text-[8px] font-bold px-1 rounded shadow">
-                                {product.stock}
+                                {effStock}
                               </span>
                             ) : (
                               <span className="bg-white/95 text-slate-700 text-[8px] font-bold px-1 rounded border border-slate-200">
-                                {product.stock}
+                                {effStock}
                               </span>
                             )}
                           </div>
@@ -520,6 +605,20 @@ export const MobilePOSView: React.FC = () => {
 
               <button
                 type="button"
+                onClick={() => setIsOnHoldModalOpen(true)}
+                className="p-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-xl shadow-xs transition cursor-pointer active:scale-95 flex items-center justify-center flex-shrink-0 relative"
+                title="Tickets en Espera"
+              >
+                <PauseCircle className="w-4 h-4" />
+                {onHoldTickets.length > 0 && (
+                  <span className="absolute -top-1 -right-1 bg-rose-600 text-white text-[9px] font-black w-4 h-4 rounded-full flex items-center justify-center shadow">
+                    {onHoldTickets.length}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setIsScannerModalOpen(true)}
                 className="p-2.5 bg-[#1e5aa0] hover:bg-blue-800 text-white rounded-xl shadow-xs transition cursor-pointer active:scale-95 flex items-center justify-center flex-shrink-0"
                 title="Escanear con cámara del smartphone"
@@ -562,8 +661,9 @@ export const MobilePOSView: React.FC = () => {
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
                 {filteredProducts.map((product) => {
                   const priceBs = toBs(product.priceUSD, config.exchangeRate);
-                  const isOut = product.stock <= 0;
-                  const isLow = product.stock > 0 && product.stock <= product.minStock;
+                  const effStock = getEffectiveProductStock(product, products);
+                  const isOut = effStock <= 0;
+                  const isLow = effStock > 0 && effStock <= product.minStock;
 
                   return (
                     <div
@@ -581,6 +681,21 @@ export const MobilePOSView: React.FC = () => {
                           unit={product.unit}
                         />
 
+                        {(product.isComposite || shouldUseWeightScale(product)) && (
+                          <div className="absolute top-1 left-1 flex flex-col gap-0.5">
+                            {product.isComposite && (
+                              <span className="bg-purple-700 text-white text-[8px] font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5 shadow">
+                                <Layers className="w-2.5 h-2.5" /> Combo
+                              </span>
+                            )}
+                            {shouldUseWeightScale(product) && (
+                              <span className="bg-[#02998a] text-white text-[8px] font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5 shadow">
+                                <Scale className="w-2.5 h-2.5" /> Peso
+                              </span>
+                            )}
+                          </div>
+                        )}
+
                         {/* Stock pill */}
                         <div className="absolute top-1 right-1">
                           {isOut ? (
@@ -589,11 +704,11 @@ export const MobilePOSView: React.FC = () => {
                             </span>
                           ) : isLow ? (
                             <span className="bg-amber-500 text-slate-900 text-[9px] font-bold px-1.5 py-0.2 rounded shadow">
-                              {product.stock} {product.unit}
+                              {effStock} {product.unit}
                             </span>
                           ) : (
                             <span className="bg-white/95 text-slate-700 text-[9px] font-bold px-1.5 py-0.2 rounded border border-slate-200 shadow-2xs">
-                              {product.stock} {product.unit}
+                              {effStock} {product.unit}
                             </span>
                           )}
                         </div>
@@ -737,8 +852,24 @@ export const MobilePOSView: React.FC = () => {
         isOpen={isScannerModalOpen}
         onClose={() => setIsScannerModalOpen(false)}
         onScan={(product) => {
-          addToCart(product, 1);
+          handleProductTap(product);
         }}
+      />
+
+      {/* Weight Scale Modal (grams / kg / monto) */}
+      <MobileWeightScaleModal
+        product={weighProduct}
+        exchangeRate={config.exchangeRate}
+        isSingleCurrency={isSingleCurrency}
+        currencySymbol={currencySymbol}
+        onConfirm={(product, qtyKg) => addToCart(product, qtyKg)}
+        onClose={() => setWeighProduct(null)}
+      />
+
+      {/* On-hold tickets modal */}
+      <MobileOnHoldModal
+        isOpen={isOnHoldModalOpen}
+        onClose={() => setIsOnHoldModalOpen(false)}
       />
     </div>
   );

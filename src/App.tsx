@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useApp, AppProvider } from './context/AppContext';
 import { MobileHeader } from './components/layout/MobileHeader';
 import { MobileBottomNav } from './components/layout/MobileBottomNav';
 import { MobilePOSView } from './components/pos/MobilePOSView';
 import { MobileInventoryView } from './components/inventory/MobileInventoryView';
+import { MobilePurchasesView } from './components/purchases/MobilePurchasesView';
 import { MobileCustomersView } from './components/customers/MobileCustomersView';
 import { MobileQuotesView } from './components/quotes/MobileQuotesView';
 import { MobileCashShiftsView } from './components/cashiers/MobileCashShiftsView';
@@ -38,55 +39,14 @@ const MainMobileApp: React.FC = () => {
   const [isLegalModalOpen, setIsLegalModalOpen] = useState(false);
   const [printShiftModal, setPrintShiftModal] = useState<CashShift | null>(null);
 
-  // Keyboard shortcut listener
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10'].includes(e.key)) {
-        e.preventDefault();
-        switch (e.key) {
-          case 'F1':
-            setActiveTab('pos');
-            break;
-          case 'F2':
-            setActiveTab('inventory');
-            break;
-          case 'F3':
-            setActiveTab('customers');
-            break;
-          case 'F4':
-            setActiveTab('quotes');
-            break;
-          case 'F5':
-            setActiveTab('cash_shifts');
-            break;
-          case 'F6':
-            setActiveTab('reports');
-            break;
-          case 'F7':
-            setActiveTab('finances');
-            break;
-          case 'F8':
-            setActiveTab('executive_reports');
-            break;
-          case 'F9':
-            setActiveTab('settings');
-            break;
-          case 'F10':
-            setActiveTab('manual');
-            break;
-        }
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [setActiveTab]);
-
   const renderActiveScreen = () => {
     switch (activeTab) {
       case 'pos':
         return <MobilePOSView />;
       case 'inventory':
         return <MobileInventoryView />;
+      case 'purchases':
+        return <MobilePurchasesView />;
       case 'customers':
         return <MobileCustomersView />;
       case 'quotes':

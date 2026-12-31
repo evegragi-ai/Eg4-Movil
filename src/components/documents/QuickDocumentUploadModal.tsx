@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   FileText,
   Camera,
@@ -7,6 +7,7 @@ import {
   Plus,
   Trash2,
   CheckCircle,
+  AlertCircle,
   FileSpreadsheet,
   Receipt,
   CreditCard,
@@ -57,6 +58,35 @@ export const QuickDocumentUploadModal: React.FC<QuickDocumentUploadModalProps> =
   const [selectedProductId, setSelectedProductId] = useState<string>('');
   const [itemQuantity, setItemQuantity] = useState<string>('1');
   const [itemCost, setItemCost] = useState<string>('');
+  const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const prefix =
+      initialType === 'factura_proveedor'
+        ? 'FAC-PROV'
+        : initialType === 'nota_entrega_proveedor'
+        ? 'NOTA-ENT'
+        : 'COMP';
+    setDocType(initialType);
+    setDocNumber(`${prefix}-${padNumber(config.nextDocNumber || 101, 4)}`);
+    setTitle('');
+    setEntityName('');
+    setEntityDoc('');
+    setDate(new Date().toISOString().slice(0, 10));
+    setTotalUSD('');
+    setPaymentReference('');
+    setNotes('');
+    setAutoProcessStock(true);
+    setFileUrl('');
+    setFileName('');
+    setFileType('');
+    setItems([]);
+    setSelectedProductId('');
+    setItemQuantity('1');
+    setItemCost('');
+    setFormError(null);
+  }, [isOpen, initialType, config.nextDocNumber]);
 
   if (!isOpen) return null;
 
@@ -123,9 +153,10 @@ export const QuickDocumentUploadModal: React.FC<QuickDocumentUploadModalProps> =
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
 
     if (!docNumber.trim() || !entityName.trim()) {
-      alert('Por favor ingrese el número de documento y el nombre del emisor/proveedor.');
+      setFormError('Por favor ingrese el número de documento y el nombre del emisor o proveedor.');
       return;
     }
 
@@ -138,7 +169,7 @@ export const QuickDocumentUploadModal: React.FC<QuickDocumentUploadModalProps> =
       title: title.trim() || `${docType === 'factura_proveedor' ? 'Factura' : docType === 'nota_entrega_proveedor' ? 'Nota de Entrega' : 'Comprobante'} - ${entityName.trim()}`,
       entityName: entityName.trim(),
       entityDoc: entityDoc.trim() || undefined,
-      date: new Date(date).toISOString(),
+      date: new Date(`${date}T12:00:00`).toISOString(),
       totalUSD: tUSD,
       totalBS: tBS,
       exchangeRate: config.exchangeRate,
@@ -196,6 +227,12 @@ export const QuickDocumentUploadModal: React.FC<QuickDocumentUploadModalProps> =
         >
           {/* COLUMN 1: Type, Attachment & Metadata */}
           <div className="space-y-3">
+            {formError && (
+              <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl font-bold flex items-center gap-1.5">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{formError}</span>
+              </div>
+            )}
             {/* Document Type Selector */}
             <div>
               <label className="block text-[10px] font-bold text-slate-700 mb-1 uppercase tracking-wide">
@@ -424,7 +461,7 @@ export const QuickDocumentUploadModal: React.FC<QuickDocumentUploadModalProps> =
                     <input
                       type="number"
                       step="any"
-                      min="0.1"
+                      min="0.001"
                       value={itemQuantity}
                       onChange={(e) => setItemQuantity(e.target.value)}
                       placeholder="1"

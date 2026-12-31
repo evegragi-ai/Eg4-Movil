@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Clock, X, CheckCircle, DollarSign, Coins, Phone, MapPin } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Clock, X, CheckCircle, AlertTriangle } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Customer } from '../../types';
 import { formatBS, formatUSD, toBs, toUSD, PAYMENT_METHOD_NAMES, formatDateTime } from '../../utils/formatters';
@@ -24,26 +24,24 @@ export const MobileCreditLedgerModal: React.FC<MobileCreditLedgerModalProps> = (
   const [paymentMethod, setPaymentMethod] = useState<string>('efectivo_usd');
   const [reference, setReference] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
+  const [confirmOverpay, setConfirmOverpay] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setAmountInput('');
+      setReference('');
+      setNotes('');
+      setConfirmOverpay(false);
+    }
+  }, [isOpen, customer?.id]);
 
   if (!isOpen || !customer) return null;
 
   const debtUSD = customer.currentDebtUSD;
   const debtBS = toBs(debtUSD, config.exchangeRate);
-  const customerSales = sales.filter((s) => s.customerId === customer.id && s.isCredit);
   const customerPayments = creditPayments.filter((cp) => cp.customerId === customer.id);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const val = parseFloat(amountInput);
-    if (isNaN(val) || val <= 0) return;
-
-    const amountUSD = currencyMode === 'USD' ? val : toUSD(val, config.exchangeRate);
-    const amountBS = toBs(amountUSD, config.exchangeRate);
-
-    if (amountUSD > debtUSD && !confirm('El monto ingresado es mayor a la deuda pendiente. ¿Desea continuar?')) {
-      return;
-    }
-
+  const commitPayment = (amountUSD: number, amountBS: number) => {
     const prevDebt = debtUSD;
     const nextDebt = Math.max(0, Number((prevDebt - amountUSD).toFixed(2)));
 
@@ -63,7 +61,24 @@ export const MobileCreditLedgerModal: React.FC<MobileCreditLedgerModalProps> = (
       });
     }
 
+    setConfirmOverpay(false);
     onClose();
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const val = parseFloat(amountInput);
+    if (isNaN(val) || val <= 0) return;
+
+    const amountUSD = currencyMode === 'USD' ? val : toUSD(val, config.exchangeRate);
+    const amountBS = toBs(amountUSD, config.exchangeRate);
+
+    if (amountUSD > debtUSD + 0.009 && !confirmOverpay) {
+      setConfirmOverpay(true);
+      return;
+    }
+
+    commitPayment(amountUSD, amountBS);
   };
 
   return (
@@ -205,13 +220,50 @@ export const MobileCreditLedgerModal: React.FC<MobileCreditLedgerModalProps> = (
                 </div>
               </div>
 
-              <button
-                type="submit"
-                className="w-full py-2.5 bg-[#02998a] hover:bg-[#008779] text-white font-bold rounded-xl text-xs shadow-xs transition active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <CheckCircle className="w-4 h-4 text-emerald-200" />
-                <span>Registrar Abono y Emitir Comprobante</span>
-              </button>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-600 mb-1 uppercase">Notas (Opcional)</label>
+                <input
+                  type="text"
+                  placeholder="Observación del abono..."
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs"
+                />
+              </div>
+
+              {confirmOverpay && (
+                <div className="p-2.5 bg-amber-50 border border-amber-300 rounded-xl text-[11px] text-amber-900 space-y-2">
+                  <div className="flex items-start gap-1.5 font-bold">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <span>El monto supera la deuda pendiente ({formatUSD(debtUSD)}). ¿Desea registrar el abono de todas formas?</span>
+                  </div>
+                  <div className="flex gap-2 justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmOverpay(false)}
+                      className="px-3 py-1 bg-white border border-amber-300 rounded-lg font-bold text-slate-700"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-3 py-1 bg-amber-500 text-slate-950 rounded-lg font-black"
+                    >
+                      Sí, Registrar
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {!confirmOverpay && (
+                <button
+                  type="submit"
+                  className="w-full py-2.5 bg-[#02998a] hover:bg-[#008779] text-white font-bold rounded-xl text-xs shadow-xs transition active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <CheckCircle className="w-4 h-4 text-emerald-200" />
+                  <span>Registrar Abono y Emitir Comprobante</span>
+                </button>
+              )}
             </form>
           ) : (
             <div className="bg-emerald-50 border border-emerald-300 rounded-2xl p-4 text-center text-emerald-800 space-y-1">

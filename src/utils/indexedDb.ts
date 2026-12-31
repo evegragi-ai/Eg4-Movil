@@ -5,11 +5,12 @@
  */
 
 export const IDB_NAME = 'eg4_lite_movil_db';
-export const IDB_VERSION = 1;
+export const IDB_VERSION = 2;
 export const DATA_STORE = 'kv_store';
 export const LICENSE_STORE = 'license_store';
+export const MEDIA_STORE = 'media';
 
-type StoreName = typeof DATA_STORE | typeof LICENSE_STORE;
+type StoreName = typeof DATA_STORE | typeof LICENSE_STORE | typeof MEDIA_STORE;
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -39,6 +40,9 @@ export function openDatabase(): Promise<IDBDatabase> {
         }
         if (!db.objectStoreNames.contains(LICENSE_STORE)) {
           db.createObjectStore(LICENSE_STORE);
+        }
+        if (!db.objectStoreNames.contains(MEDIA_STORE)) {
+          db.createObjectStore(MEDIA_STORE);
         }
       };
 
@@ -147,6 +151,54 @@ export async function idbDelete(key: string, storeName: StoreName = DATA_STORE):
     req.onsuccess = () => resolve();
     req.onerror = () => reject(req.error);
   });
+}
+
+export async function idbCount(storeName: StoreName = MEDIA_STORE): Promise<number> {
+  if (!isIndexedDBSupported()) return 0;
+  try {
+    const db = await openDatabase();
+    return new Promise<number>((resolve) => {
+      const tx = db.transaction(storeName, 'readonly');
+      const store = tx.objectStore(storeName);
+      const req = store.count();
+      req.onsuccess = () => resolve(req.result || 0);
+      req.onerror = () => resolve(0);
+    });
+  } catch {
+    return 0;
+  }
+}
+
+export const mediaSet = (key: string, dataUrl: string): Promise<void> =>
+  idbSet<string>(key, dataUrl, MEDIA_STORE).catch(() => undefined);
+
+export const mediaGet = (key: string): Promise<string | undefined> =>
+  idbGet<string>(key, MEDIA_STORE).catch(() => undefined);
+
+export const mediaDelete = (key: string): Promise<void> =>
+  idbDelete(key, MEDIA_STORE).catch(() => undefined);
+
+export const mediaCount = (): Promise<number> => idbCount(MEDIA_STORE);
+
+export async function clearAllDatabaseStores(): Promise<void> {
+  if (!isIndexedDBSupported()) return;
+  const db = await openDatabase();
+  const stores: StoreName[] = [DATA_STORE, MEDIA_STORE];
+  await Promise.all(
+    stores.map(
+      (storeName) =>
+        new Promise<void>((resolve, reject) => {
+          if (!db.objectStoreNames.contains(storeName)) {
+            resolve();
+            return;
+          }
+          const tx = db.transaction(storeName, 'readwrite');
+          const req = tx.objectStore(storeName).clear();
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        })
+    )
+  );
 }
 
 export interface StorageDiagnostics {
